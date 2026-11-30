@@ -63,7 +63,7 @@ import           Network.HTTP.Client                  (HttpException (..),
 import           Network.HTTP.Client.Internal         (Connection, ManagerSettings (..),
                                                        makeConnection, throwHttp)
 
-import           Network.HTTP.Client.Cloudflare.Redirect (stripCredentialsOnCrossOriginRedirect)
+import           Network.HTTP.Client.Cloudflare.Redirect (prepareRedirectForFetch, stripRedirectWireHeaders)
 import           Network.HTTP.Client.Cloudflare.Wire
 
 newFetchManager :: IO Manager
@@ -73,8 +73,8 @@ newFetchManager = newManager fetchManagerSettings
 -- proxies disabled (environment proxy variables are ignored; an explicit
 -- proxy is refused). Fetch failures are wrapped as 'ConnectionFailure',
 -- bridge errors as 'InternalException'. 'managerModifyRequest' is
--- 'stripCredentialsOnCrossOriginRedirect'; to add your own modification,
--- compose it after that one (@managerModifyRequest fetchManagerSettings >=> yours@).
+-- 'prepareRedirectForFetch'; to add your own modification,
+-- compose it before that one (@yours >=> managerModifyRequest fetchManagerSettings@).
 fetchManagerSettings :: ManagerSettings
 fetchManagerSettings =
   managerSetProxy noProxy $
@@ -87,7 +87,7 @@ fetchManagerSettings =
       -- ConnectionFailure.
       , managerTlsProxyConnection =
           pure (\_ _ _ _ _ _ -> throwHttp (InternalException (toException (userError "http-client-cloudflare does not support proxies"))))
-      , managerModifyRequest = stripCredentialsOnCrossOriginRedirect
+      , managerModifyRequest = prepareRedirectForFetch
       , managerWrapException = \req action ->
           action
             `catches` [ Handler (\(e :: F.FetchException) -> throwIO (HttpExceptionRequest req (ConnectionFailure (toException e))))
@@ -133,7 +133,7 @@ toFetchRequest scheme host port wire =
   F.request
     { F.method = wrMethod wire
     , F.url = TE.decodeLatin1 (scheme <> "://" <> BC.pack host <> portPart <> encodeTarget (wrTarget wire))
-    , F.headers = filter (not . notForwarded . fst) (wrHeaders wire)
+    , F.headers = filter (not . notForwarded . fst) (stripRedirectWireHeaders (wrHeaders wire))
     , F.body = if B.null (wrBody wire) then F.noBody else F.bodyBytes (wrBody wire)
       -- http-client follows redirects itself (its own count, cookies and
       -- connections), so fetch must hand the 3xx back.

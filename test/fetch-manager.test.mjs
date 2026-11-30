@@ -207,3 +207,10 @@ test("Authorization is kept on a same-origin redirect and dropped on a cross-ori
     await new Promise((r) => other.close(r));
   }
 });
+
+test("redirect credential suppression persists and covers the cookie jar", async () => {
+  const res = await worker.fetch(new Request(`${BASE}/redirect-policy`), {}, fakeCtx().ctx);
+  const result = await res.text();
+  assert.equal(res.status, 200, result);
+  assert.equal(result, "ok 5");
+});
