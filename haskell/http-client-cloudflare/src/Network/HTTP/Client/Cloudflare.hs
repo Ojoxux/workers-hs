@@ -16,13 +16,8 @@
 -- @
 --
 -- Redirects are not followed by fetch: http-client follows them itself, with
--- its own redirect count and cookie handling. When a redirect leads to a
--- different origin (scheme, host or port), @Authorization@,
--- @Proxy-Authorization@ and @Cookie@ are removed from the request, as fetch
--- would remove @Authorization@; see
--- "Network.HTTP.Client.Cloudflare.Redirect". To keep them, set
--- 'managerModifyRequest' to @pure@. A response body is decoded by fetch, so
--- Content-Encoding is removed before http-client sees it.
+-- its own redirect count and cookie handling. A response body is decoded by
+-- fetch, so Content-Encoding is removed before http-client sees it.
 --
 -- A fetch that yields no usable response (no response at all, or a body that
 -- fails part-way through reading, whose message then says "while reading the
@@ -63,7 +58,6 @@ import           Network.HTTP.Client                  (HttpException (..),
 import           Network.HTTP.Client.Internal         (Connection, ManagerSettings (..),
                                                        makeConnection, throwHttp)
 
-import           Network.HTTP.Client.Cloudflare.Redirect (prepareRedirectForFetch, stripRedirectWireHeaders)
 import           Network.HTTP.Client.Cloudflare.Wire
 
 newFetchManager :: IO Manager
@@ -72,9 +66,7 @@ newFetchManager = newManager fetchManagerSettings
 -- | 'defaultManagerSettings' with the connection factories replaced and
 -- proxies disabled (environment proxy variables are ignored; an explicit
 -- proxy is refused). Fetch failures are wrapped as 'ConnectionFailure',
--- bridge errors as 'InternalException'. 'managerModifyRequest' is
--- 'prepareRedirectForFetch'; to add your own modification,
--- compose it before that one (@yours >=> managerModifyRequest fetchManagerSettings@).
+-- bridge errors as 'InternalException'.
 fetchManagerSettings :: ManagerSettings
 fetchManagerSettings =
   managerSetProxy noProxy $
@@ -87,7 +79,6 @@ fetchManagerSettings =
       -- ConnectionFailure.
       , managerTlsProxyConnection =
           pure (\_ _ _ _ _ _ -> throwHttp (InternalException (toException (userError "http-client-cloudflare does not support proxies"))))
-      , managerModifyRequest = prepareRedirectForFetch
       , managerWrapException = \req action ->
           action
             `catches` [ Handler (\(e :: F.FetchException) -> throwIO (HttpExceptionRequest req (ConnectionFailure (toException e))))
@@ -133,7 +124,7 @@ toFetchRequest scheme host port wire =
   F.request
     { F.method = wrMethod wire
     , F.url = TE.decodeLatin1 (scheme <> "://" <> BC.pack host <> portPart <> encodeTarget (wrTarget wire))
-    , F.headers = filter (not . notForwarded . fst) (stripRedirectWireHeaders (wrHeaders wire))
+    , F.headers = filter (not . notForwarded . fst) (wrHeaders wire)
     , F.body = if B.null (wrBody wire) then F.noBody else F.bodyBytes (wrBody wire)
       -- http-client follows redirects itself (its own count, cookies and
       -- connections), so fetch must hand the 3xx back.

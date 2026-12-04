@@ -7,7 +7,6 @@ build-type:      Simple
 executable test-vendor
   main-is:          Main.hs
   hs-source-dirs:   app
-  other-modules:    RedirectPolicy
   build-depends:
     , base
     , bytestring
@@ -15,12 +14,11 @@ executable test-vendor
     , cborg
     , clientsession
     , crypton
-    , http-client >=0.7.15
+    , http-client
     , http-client-cloudflare
     , http-types
     , memory
     , text
-    , time
     , wai-handler-cloudflare
     , yesod-auth
     , yesod-auth-oauth2

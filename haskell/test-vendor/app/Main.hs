@@ -46,7 +46,6 @@ import           Network.HTTP.Client            (HttpException (..), Manager, Pr
 import           Network.HTTP.Client.Cloudflare (fetchManagerSettings, newFetchManager)
 import           Network.HTTP.Types             (statusCode)
 import           Network.Wai.Handler.Cloudflare (runCloudflare)
-import           RedirectPolicy                 (redirectPolicyChecks)
 import           Text.Read                      (readMaybe)
 import qualified Web.ClientSession              as CS
 import           Yesod.Auth
@@ -64,7 +63,6 @@ mkYesod "App" [parseRoutes|
 /random  RandomR  GET
 /clientsession ClientSessionR GET
 /http HttpR GET
-/redirect-policy RedirectPolicyR GET
 /auth AuthR Auth getAuth
 |]
 
@@ -89,11 +87,6 @@ type Check = (Text, B.ByteString, B.ByteString)
 -- | "ok <count>" when every check passes, otherwise one line per failure.
 getVectorsR :: Handler Text
 getVectorsR = liftIO (report <$> sequence checks)
-
-getRedirectPolicyR :: Handler Text
-getRedirectPolicyR = liftIO $ do
-  results <- redirectPolicyChecks
-  pure (report [(name, "True", BC.pack (show passed)) | (name, passed) <- results])
 
 checks :: [IO Check]
 checks = cryptoChecks <> map pure cborChecks
