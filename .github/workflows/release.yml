@@ -40,16 +40,19 @@ jobs:
           git commit -am "chore: release $TAG"
           git tag "$TAG"
           git push origin "$TAG"
-      # For the latest tag, not only a new one: a run that pushed its tag but
+      # Every tag without a release, oldest first: a run that pushed its tag but
       # failed before this step is finished by a rerun or the next push.
       # Tags sit off main, so GitHub cannot find the previous release by
       # ancestry and would list every PR; name it explicitly.
-      - name: GitHub Release for the latest tag
+      - name: GitHub Releases for unpublished tags
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)"
-          [ -n "$tag" ] || exit 0
-          gh release view "$tag" > /dev/null 2>&1 && exit 0
-          prev="$(git tag --list 'v*.*.*' --sort=-v:refname | sed -n 2p)"
-          gh release create "$tag" --verify-tag --generate-notes --title "$tag" ${prev:+--notes-start-tag "$prev"}
+          released="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          prev=""
+          for tag in $(git tag --list 'v*.*.*' --sort=v:refname); do
+            if ! grep -qxF "$tag" <<< "$released"; then
+              gh release create "$tag" --verify-tag --generate-notes --title "$tag" ${prev:+--notes-start-tag "$prev"}
+            fi
+            prev="$tag"
+          done
