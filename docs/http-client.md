@@ -77,6 +77,9 @@ pure Haskell and has no JavaScript in it.
 
 ## Caveats
 
+- By default, automatic redirects can forward credential headers to another
+  origin. Set `redirectCount = 0` on requests carrying credentials to disable
+  automatic redirects.
 - The `Host` header is not forwarded: `fetch` sets it from the URL. Connecting to
   an IP address with a custom `Host` therefore reaches that IP's default host.
 - `managerResponseTimeout` covers the whole download, because the first read
