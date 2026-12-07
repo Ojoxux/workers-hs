@@ -49,10 +49,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           released="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          # GitHub marks each new release Latest unless told otherwise, so a
+          # backfilled older tag would take it from a newer one.
+          newest="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)"
           prev=""
           for tag in $(git tag --list 'v*.*.*' --sort=v:refname); do
             if ! grep -qxF "$tag" <<< "$released"; then
-              gh release create "$tag" --verify-tag --generate-notes --title "$tag" ${prev:+--notes-start-tag "$prev"}
+              latest=false
+              [ "$tag" = "$newest" ] && latest=true
+              gh release create "$tag" --verify-tag --generate-notes --title "$tag" \
+                --latest="$latest" ${prev:+--notes-start-tag "$prev"}
             fi
             prev="$tag"
           done
