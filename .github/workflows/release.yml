@@ -49,14 +49,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           released="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
-          # GitHub marks each new release Latest unless told otherwise, so a
-          # backfilled older tag would take it from a newer one.
-          newest="$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)"
+          # GitHub marks each new release Latest unless told otherwise. Only a tag
+          # above every published one takes it, so a backfill never moves it back
+          # and a run that stops midway leaves it on the newest one published.
+          top="$(sort -V <<< "$released" | tail -n 1)"
           prev=""
           for tag in $(git tag --list 'v*.*.*' --sort=v:refname); do
             if ! grep -qxF "$tag" <<< "$released"; then
               latest=false
-              [ "$tag" = "$newest" ] && latest=true
+              if [ "$(printf '%s\n%s\n' "$top" "$tag" | sort -V | tail -n 1)" = "$tag" ]; then
+                latest=true
+                top="$tag"
+              fi
               gh release create "$tag" --verify-tag --generate-notes --title "$tag" \
                 --latest="$latest" ${prev:+--notes-start-tag "$prev"}
             fi
