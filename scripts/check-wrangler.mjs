@@ -24,7 +24,7 @@ import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cases, check } from "../test/cases.mjs";
-import { startUpstream } from "../test/harness.mjs";
+import { startUpstream, withPortRedirect } from "../test/harness.mjs";
 import { cookieValue, sessionSetCookie } from "../test/session-cookie.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -387,6 +387,15 @@ const managerChecks = [
   ["manager leaves redirects to http-client", async (p) => {
     const r = await viaManager(p, { url: `${upstream.url}/redirect`, redirects: "0" });
     expectEqual(p, "status", r.status, "302");
+  }],
+  ["manager selects jar cookies after a cross-origin redirect", async (p) => {
+    await withPortRedirect(`${upstream.url}/echo-all`, async (url) => {
+      const r = await viaManager(p, { url, bearer: "sample" });
+      if (r.status !== "200") return p.push(r.text);
+      const headers = JSON.parse(r.body).headers;
+      expectEqual(p, "authorization", headers.authorization, undefined);
+      expectEqual(p, "cookie", headers.cookie, "view=compact");
+    });
   }],
   ["manager decompresses gzip once", async (p) => {
     const r = await viaManager(p, { url: `${upstream.url}/gzip` });

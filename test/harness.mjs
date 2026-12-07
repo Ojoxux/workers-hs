@@ -14,6 +14,23 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const BASE = "http://example.test";
 
+// Same host on a different port. The host cookie matches both origins.
+export async function withPortRedirect(location, run) {
+  const server = createServer((_req, res) => {
+    res.writeHead(302, { location, "set-cookie": "view=compact; Path=/" });
+    res.end();
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  try {
+    return await run(`http://127.0.0.1:${server.address().port}/`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
 export async function loadWasm(target) {
   const dir = join(root, ".test-build", target);
   const wasmModule = await WebAssembly.compile(readFileSync(join(dir, "app.wasm")));

@@ -112,5 +112,5 @@ Both ordinary and history-tracking requests apply the filter after
 ## Tests
 
 `test/fetch-manager.test.mjs` runs the Manager inside `test-vendor` (route
-`/http`) against a local upstream; `scripts/check-wrangler.mjs` repeats six of
-those checks on workerd. See [development.md](development.md).
+`/http`) against a local upstream. The workerd suite exercises the same Manager,
+including cookie selection on redirects between ports. See [development.md](development.md).
