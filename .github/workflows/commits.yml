@@ -1,0 +1,30 @@
+name: Commits
+
+# The Release workflow reads commit subjects, so check them before merging and
+# show what merging would release. See docs/releasing.md.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  subjects:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Conventional Commit subjects
+        run: node scripts/check-commits.mjs "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+      # HEAD is the checked-out merge of the PR into main, so unreleased
+      # commits already on main count too.
+      - name: What merging would release
+        if: always()
+        run: |
+          tag="$(node scripts/next-version.mjs)"
+          echo "Merging this PR as it is would release: ${tag:-nothing}" | tee -a "$GITHUB_STEP_SUMMARY"

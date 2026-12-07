@@ -30,6 +30,15 @@ the commits they bring in count.
 node scripts/next-version.mjs     # what merging main as it is would release
 ```
 
+A subject that is not a Conventional Commit is skipped, so a fix merged under
+one releases nothing. The Commits workflow (`.github/workflows/commits.yml`)
+fails a pull request that has such a subject, and its summary shows what
+merging the pull request would release.
+
+```sh
+node scripts/check-commits.mjs origin/main   # the same check, locally
+```
+
 ## Why the tag is off main
 
 A project pins a release in three places: the `import:` of `workers-hs.project`
