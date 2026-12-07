@@ -92,6 +92,7 @@ Both ordinary and history-tracking requests apply the filter after
 
 ## Caveats
 
+- To disable automatic redirects entirely, set `redirectCount = 0` on the request.
 - The `Host` header is not forwarded: `fetch` sets it from the URL. Connecting to
   an IP address with a custom `Host` therefore reaches that IP's default host.
 - `managerResponseTimeout` covers the whole download, because the first read
