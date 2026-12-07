@@ -16,8 +16,12 @@
 -- @
 --
 -- Redirects are not followed by fetch: http-client follows them itself, with
--- its own redirect count and cookie handling. A response body is decoded by
--- fetch, so Content-Encoding is removed before http-client sees it.
+-- its own redirect count and cookie handling. When a redirect leads to a
+-- different origin (scheme, host or port), @Authorization@,
+-- @Proxy-Authorization@ and @Cookie@ are removed from the request, as fetch
+-- would remove @Authorization@. The cookie jar selects cookies for the next
+-- destination after filtering. Fetch decodes response bodies, so Content-Encoding
+-- is removed before http-client sees it.
 --
 -- A fetch that yields no usable response (no response at all, or a body that
 -- fails part-way through reading, whose message then says "while reading the
@@ -53,11 +57,12 @@ import qualified Data.Text.Encoding                   as TE
 import           Network.HTTP.Client                  (HttpException (..),
                                                        HttpExceptionContent (..),
                                                        Manager, defaultManagerSettings,
-                                                       managerSetProxy, newManager,
+                                                       managerSetProxy, managerSetRedirectHeaderFilter, newManager,
                                                        noProxy)
 import           Network.HTTP.Client.Internal         (Connection, ManagerSettings (..),
                                                        makeConnection, throwHttp)
 
+import           Network.HTTP.Client.Cloudflare.Redirect (stripRedirectCredential)
 import           Network.HTTP.Client.Cloudflare.Wire
 
 newFetchManager :: IO Manager
@@ -66,9 +71,11 @@ newFetchManager = newManager fetchManagerSettings
 -- | 'defaultManagerSettings' with the connection factories replaced and
 -- proxies disabled (environment proxy variables are ignored; an explicit
 -- proxy is refused). Fetch failures are wrapped as 'ConnectionFailure',
--- bridge errors as 'InternalException'.
+-- bridge errors as 'InternalException'. The redirect filter runs after
+-- 'managerModifyRequest' and before cookie selection.
 fetchManagerSettings :: ManagerSettings
 fetchManagerSettings =
+  managerSetRedirectHeaderFilter stripRedirectCredential $
   managerSetProxy noProxy $
     defaultManagerSettings
       { managerRawConnection = pure (\_ host port -> fetchConnection "http" host port)

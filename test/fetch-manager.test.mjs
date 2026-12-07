@@ -3,7 +3,7 @@
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE, fakeCtx, loadWorker, startUpstream } from "./harness.mjs";
+import { BASE, fakeCtx, loadWorker, startUpstream, withPortRedirect } from "./harness.mjs";
 
 let upstream;
 let worker;
@@ -184,4 +184,59 @@ test("a Bearer Authorization and a User-Agent reach the upstream (the shape of G
   const seen = JSON.parse(r.body).headers;
   assert.equal(seen.authorization, "Bearer tok123");
   assert.equal(seen["user-agent"], "workers-hs-test");
+});
+
+test("Authorization is kept on a same-origin redirect and dropped on a cross-origin one", async () => {
+  const same = await http({ url: `${upstream.url}/redirect`, bearer: "tok123" });
+  assert.equal(JSON.parse(same.body).headers.authorization, "Bearer tok123");
+
+  await withPortRedirect(`${upstream.url}/echo-all`, async (url) => {
+    const cross = await http({ url, bearer: "tok123", ua: "workers-hs-test" });
+    assert.equal(cross.status, "200");
+    const seen = JSON.parse(cross.body).headers;
+    assert.equal(seen.authorization, undefined);
+    assert.equal(seen.cookie, "view=compact");
+    assert.equal(seen["user-agent"], "workers-hs-test");
+  });
+});
+
+test("redirects select destination cookies and reset inherited credentials for each call", async (t) => {
+  const a = "http://a.example.test";
+  const b = "http://b.example.test";
+  const hops = new Map([
+    [a + "/start", b + "/mid"],
+    [b + "/mid", b + "/next"],
+    [b + "/next", a + "/finish"],
+    [a + "/explicit", a + "/same"],
+    [a + "/same", b + "/explicit-end"],
+    [a + "/private", a + "/public"],
+  ]);
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const req = new Request(input, init);
+    const h = req.headers;
+    const cookies = (h.get("cookie") ?? "").split(/;\s*/).filter(Boolean).sort();
+    seen.push([req.url, cookies, h.get("authorization"), h.get("proxy-authorization"), h.get("x-trace")]);
+    const location = hops.get(req.url);
+    if (!location) return new Response("ok");
+    const headers = new Headers({ location });
+    if (req.url === b + "/mid") headers.set("set-cookie", "layout=wide; Path=/");
+    return new Response(null, { status: 302, headers });
+  });
+
+  const res = await worker.fetch(new Request(BASE + "/redirect-policy"), {}, fakeCtx().ctx);
+  assert.equal(await res.text(), "ok");
+  const expected = [
+    [a + "/start", ["view=source"], "sample", "sample", "keep"],
+    [b + "/mid", ["view=destination"], null, null, "keep"],
+    [b + "/next", ["layout=wide", "view=destination"], null, null, "keep"],
+    [a + "/finish", ["view=source"], null, null, "keep"],
+    [a + "/reuse", ["view=fresh"], "fresh", null, null],
+    [a + "/explicit", ["view=explicit"], null, null, null],
+    [a + "/same", ["view=explicit"], null, null, null],
+    [b + "/explicit-end", [], null, null, null],
+    [a + "/private", ["view=private"], null, null, null],
+    [a + "/public", [], null, null, null],
+  ];
+  assert.deepEqual(seen, [...expected, ...expected]);
 });

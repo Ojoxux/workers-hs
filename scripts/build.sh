@@ -22,7 +22,8 @@ fi
 echo "==> building exe:$TARGET"
 wasm32-wasi-cabal build "exe:$TARGET"
 
-WASM="$(wasm32-wasi-cabal list-bin "exe:$TARGET")"
+# A source-repository-package checkout can print Git progress before the path.
+WASM="$(wasm32-wasi-cabal list-bin "exe:$TARGET" | tail -n 1)"
 echo "==> linked $WASM"
 
 mkdir -p "$OUT"

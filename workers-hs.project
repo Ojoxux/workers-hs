@@ -36,3 +36,11 @@ constraints:
   crypton-x509 ==1.7.7,
   hoauth2 ==2.14.3,
   yesod-auth-oauth2 ==0.7.4.0
+
+-- Redirect header hook, until upstream http-client has one.
+-- The fork tags this commit workers-hs-redirect-hook so it stays reachable.
+source-repository-package
+  type: git
+  location: https://github.com/Ojoxux/http-client.git
+  tag: c83cfc9d528b65d709db9763c16851180ec0807a
+  subdir: http-client

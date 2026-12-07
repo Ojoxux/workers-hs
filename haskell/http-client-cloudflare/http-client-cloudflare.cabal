@@ -22,12 +22,14 @@ library
   exposed-modules:
     Network.HTTP.Client.Cloudflare
     Network.HTTP.Client.Cloudflare.Wire
+  other-modules:
+    Network.HTTP.Client.Cloudflare.Redirect
   build-depends:
     , base               >=4.17 && <5
     , bytestring
     , case-insensitive
     , cloudflare-workers
-    , http-client        >=0.7 && <0.8
+    , http-client        ==0.7.19.0.1
     , http-types
     , text
 

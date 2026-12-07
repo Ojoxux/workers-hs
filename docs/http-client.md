@@ -47,7 +47,7 @@ pure Haskell and has no JavaScript in it.
 
 | Topic | What happens |
 | --- | --- |
-| Redirects | `fetch` is called with `redirect: "manual"`; `http-client` follows redirects itself, with its own count and cookie handling. |
+| Redirects | `fetch` is called with `redirect: "manual"`; `http-client` follows redirects itself, with its own count and cookie handling. Credentials are dropped on a redirect to another origin; see below. |
 | Content-Encoding | `fetch` decodes the body, so the header is dropped before `http-client` sees it (otherwise it would decode again). |
 | Content-Length | Recomputed from the buffered body. `HEAD` responses and 1xx, 204 and 304 responses keep the upstream value and get none if upstream sent none. |
 | Transfer-Encoding, Connection | Dropped from the response; `Connection: close` is added. |
@@ -56,6 +56,21 @@ pure Haskell and has no JavaScript in it.
 | Request body | Content-Length and chunked bodies are both accepted and reassembled. |
 | Bodies | Both are buffered completely in memory. |
 | Proxies | Not supported. |
+
+## Redirects to another origin
+
+This branch pins a trial [redirect hook in the http-client fork](https://github.com/Ojoxux/http-client/commit/c83cfc9d528b65d709db9763c16851180ec0807a).
+Both Cabal project files select that revision.
+
+On an origin change (scheme, case-insensitive host, or port), the Fetch manager
+drops inherited `Authorization`, `Proxy-Authorization`, and explicit `Cookie`
+headers for the rest of that redirect chain. The cookie jar selects cookies for
+each destination and processes intermediate `Set-Cookie` responses. A cookie
+can match across ports. Reusing a request starts a fresh chain.
+
+Both ordinary and history-tracking requests apply the filter after
+`managerModifyRequest` and before cookie selection. Callers can still use
+`shouldStripHeaderOnRedirect` for additional headers.
 
 ## Errors
 
@@ -77,9 +92,7 @@ pure Haskell and has no JavaScript in it.
 
 ## Caveats
 
-- By default, automatic redirects can forward credential headers to another
-  origin. Set `redirectCount = 0` on requests carrying credentials to disable
-  automatic redirects.
+- To disable automatic redirects entirely, set `redirectCount = 0` on the request.
 - The `Host` header is not forwarded: `fetch` sets it from the URL. Connecting to
   an IP address with a custom `Host` therefore reaches that IP's default host.
 - `managerResponseTimeout` covers the whole download, because the first read
@@ -99,5 +112,5 @@ pure Haskell and has no JavaScript in it.
 ## Tests
 
 `test/fetch-manager.test.mjs` runs the Manager inside `test-vendor` (route
-`/http`) against a local upstream; `scripts/check-wrangler.mjs` repeats six of
-those checks on workerd. See [development.md](development.md).
+`/http`) against a local upstream. The workerd suite exercises the same Manager,
+including cookie selection on redirects between ports. See [development.md](development.md).
