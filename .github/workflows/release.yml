@@ -48,11 +48,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          released="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          releases="$(gh release list --limit 1000 --json tagName,isDraft,isPrerelease)"
+          released="$(jq -r '.[].tagName' <<< "$releases")"
           # GitHub marks each new release Latest unless told otherwise. Only a tag
           # above every published one takes it, so a backfill never moves it back
           # and a run that stops midway leaves it on the newest one published.
-          top="$(sort -V <<< "$released" | tail -n 1)"
+          # Drafts and prereleases cannot be Latest, so they do not count.
+          top="$(jq -r '.[] | select(.isDraft or .isPrerelease | not) | .tagName' <<< "$releases" | sort -V | tail -n 1)"
           prev=""
           for tag in $(git tag --list 'v*.*.*' --sort=v:refname); do
             if ! grep -qxF "$tag" <<< "$released"; then
