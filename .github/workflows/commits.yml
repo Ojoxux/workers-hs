@@ -21,10 +21,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+      # HEAD is the checked-out merge of the PR into main, so unreleased
+      # commits already on main count too.
       - name: What merging would release
         if: always()
         run: |
-          tag="$(node scripts/next-version.mjs "$HEAD")"
+          tag="$(node scripts/next-version.mjs)"
           echo "Merging this PR as it is would release: ${tag:-nothing}" | tee -a "$GITHUB_STEP_SUMMARY"
-        env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
