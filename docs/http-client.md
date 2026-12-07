@@ -59,36 +59,18 @@ pure Haskell and has no JavaScript in it.
 
 ## Redirects to another origin
 
-When `http-client` follows a redirect whose origin (scheme, host and port)
-differs from the request before it, the `Authorization`, `Proxy-Authorization`
-and `Cookie` headers are removed from the redirected request. Once removed they
-stay removed for the rest of the chain, even if it returns to the first
-origin. This matches `fetch` following a redirect itself, which removes
-`Authorization` on a cross-origin redirect. Plain `http-client` forwards every
-header unless the request's `shouldStripHeaderOnRedirect` says otherwise.
+This branch pins a trial [redirect hook in the http-client fork](https://github.com/Ojoxux/http-client/commit/c83cfc9d528b65d709db9763c16851180ec0807a).
+Both Cabal project files select that revision.
 
-The Fetch bridge suppresses these headers after `http-client` has applied the
-request's `cookieJar`. This includes a redirect to a different port on the same
-host. The jar still processes response cookies. The caller's
-`shouldStripHeaderOnRedirect` and `shouldStripHeaderOnRedirectIfOnDifferentHostOnly`
-continue to govern other headers.
+On an origin change (scheme, case-insensitive host, or port), the Fetch manager
+drops inherited `Authorization`, `Proxy-Authorization`, and explicit `Cookie`
+headers for the rest of that redirect chain. The cookie jar selects cookies for
+each destination and processes intermediate `Set-Cookie` responses. A cookie
+can match across ports. Reusing a request starts a fresh chain.
 
-`fetchManagerSettings` uses `managerModifyRequest` to record when the chain has
-crossed origins. The bridge reserves `X-Workers-HS-Suppress-Redirect-Credentials`
-for this purpose and removes it before sending the request.
-
-- To keep the headers across origins, replace it:
-  `fetchManagerSettings { managerModifyRequest = pure }`.
-- To add your own modification, run it before the default hook so the hook sees
-  the modified origin and headers.
-  `fetchManagerSettings { managerModifyRequest = yours >=> managerModifyRequest fetchManagerSettings }`.
-- It applies to redirects that `http-client` follows (`redirectCount` above 0,
-  through `httpLbs`, `withResponse`, `responseOpen` or `withResponseHistory`).
-  A redirect loop written by hand with `redirectCount = 0` and
-  `getRedirectedRequest` is not covered.
-- The request's `shouldStripHeaderOnRedirect` field carries the origin and
-  suppression state. A `Request` reused from a response or exception carries
-  that state into the next send.
+Both ordinary and history-tracking requests apply the filter after
+`managerModifyRequest` and before cookie selection. Callers can still use
+`shouldStripHeaderOnRedirect` for additional headers.
 
 ## Errors
 

@@ -46,7 +46,7 @@ import           Network.HTTP.Client            (HttpException (..), Manager, Pr
 import           Network.HTTP.Client.Cloudflare (fetchManagerSettings, newFetchManager)
 import           Network.HTTP.Types             (statusCode)
 import           Network.Wai.Handler.Cloudflare (runCloudflare)
-import           RedirectPolicy                 (redirectPolicyChecks)
+import           RedirectPolicy                 (runRedirectChecks)
 import           Text.Read                      (readMaybe)
 import qualified Web.ClientSession              as CS
 import           Yesod.Auth
@@ -92,8 +92,8 @@ getVectorsR = liftIO (report <$> sequence checks)
 
 getRedirectPolicyR :: Handler Text
 getRedirectPolicyR = liftIO $ do
-  results <- redirectPolicyChecks
-  pure (report [(name, "True", BC.pack (show passed)) | (name, passed) <- results])
+  runRedirectChecks
+  pure "ok"
 
 checks :: [IO Check]
 checks = cryptoChecks <> map pure cborChecks
