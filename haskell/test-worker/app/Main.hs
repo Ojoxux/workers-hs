@@ -5,6 +5,7 @@
 -- Driven by test/*.test.mjs; not an example to copy.
 module Main (main) where
 
+import qualified Cloudflare.Workers.AI      as AI
 import           Cloudflare.Workers.Context (Context, waitUntil)
 import qualified Cloudflare.Workers.Cache   as Cache
 import qualified Cloudflare.Workers.Crypto  as Crypto
@@ -88,6 +89,16 @@ route env req ctx =
       maybe (pure (ok "miss")) (fmap ok . F.text . F.responseBody) hit
     ["cache", "flow", k] -> ok <$> cacheFlow env k
     ["kv", "flow", run] -> ok <$> kvFlow env run
+    -- The request body is [model, input]; the output comes back as JSON.
+    ["ai", "run", name] -> do
+      (model, input) <- F.bytes (F.body req) >>= either fail pure . A.eitherDecodeStrict
+      binding <- AI.ai env name
+      output <- AI.run binding model (input :: A.Value)
+      pure (ok (TE.decodeUtf8 (B.toStrict (A.encode (output :: A.Value)))))
+    ["ai", "typed"] -> do
+      binding <- AI.ai env "AI"
+      output <- AI.run binding "@cf/test/model" (A.object [])
+      pure (ok (T.intercalate "," (Map.findWithDefault [] "words" (output :: Map.Map Text [Text]))))
     ["r2", "flow", run] -> ok <$> r2Flow env run
     -- Metadata headers as a client receives them.
     ["r2", "disposition", run] -> do

@@ -20,6 +20,7 @@ build-type:      Simple
 library
   hs-source-dirs:   src
   exposed-modules:
+    Cloudflare.Workers.AI
     Cloudflare.Workers.Context
     Cloudflare.Workers.Crypto
     Cloudflare.Workers.Cache
