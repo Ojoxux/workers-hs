@@ -33,8 +33,11 @@ library
     Cloudflare.Workers.Internal
     Cloudflare.Workers.Internal.FFI
     Cloudflare.Workers.KV
+    Cloudflare.Workers.Queue
     Cloudflare.Workers.R2
     Cloudflare.Workers.RateLimit
+    Cloudflare.Workers.Scheduled
+    Cloudflare.Workers.Service
     Cloudflare.Workers.WebSocket
   build-depends:
     , aeson

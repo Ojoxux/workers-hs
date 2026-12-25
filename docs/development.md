@@ -15,8 +15,8 @@ Two things are worth checking with it:
 really does move: `demo-wai` needs 20, `demo-yesod` needs 21. Re-run this after
 changing the GHC version or the dependency set.
 
-**That the exports are there.** `setEnv`, `workerMain` and `handleRequest`
-should all appear. GHC emits them automatically for `foreign export
+**That the exports are there.** `setEnv`, `workerMain`, `handleRequest` and
+`handleQueue` should all appear. GHC emits them automatically for `foreign export
 javascript`, but a typo in the export name produces a module that instantiates
 fine and then fails with `instance.exports.workerMain is not a function`.
 
@@ -51,21 +51,27 @@ node scripts/check-wrangler.mjs
 
 It needs builds of `test-worker`, `test-yesod` and `test-vendor` in `.test-build/` (`scripts/test.sh` makes
 them). The script starts the upstream server from `test/harness.mjs`, runs
-`wrangler dev -c test/wrangler.toml` on a free port with `UPSTREAM` pointing at
-it, waits for `/hello`, and then runs the shared cases in `test/cases.mjs` plus
-workerd-only checks that need the upstream: outbound fetch, Set-Cookie
-passthrough, and `waitUntil` work continuing after the response. wrangler and
+`wrangler dev -c test/wrangler.toml -c test/service-wrangler.toml` on a free
+port with `UPSTREAM` pointing at it, waits for `/hello`, and then runs the
+shared cases in `test/cases.mjs` plus workerd-only checks that need the
+upstream: outbound fetch, Set-Cookie passthrough, and `waitUntil` work
+continuing after the response. The second config is the Worker behind the
+`SERVICE` binding, for the service-binding check (see
+[service.md](service.md)). wrangler and
 the upstream are stopped on exit, failure or Ctrl-C. `SHOW_WRANGLER_LOG=1`
 prints wrangler's log even when everything passes (it is always printed on
 failure).
 
 The first instance also has a local D1 database (binding `DB` in `test/wrangler.toml`)
-and runs 21 D1 checks against it (see [d1.md](d1.md)). D1 runs only under
+and runs 22 D1 checks against it (see [d1.md](d1.md)). D1 runs only under
 `wrangler dev`: Node has no D1, so these checks are not in `test/cases.mjs`. For
 the same reason, the 3 Cache API checks (see [cache.md](cache.md)), the 3 Rate
-Limiting checks (see [rate-limit.md](rate-limit.md)), the KV check and the R2
-check (see [kv.md](kv.md) and [r2.md](r2.md), against a local namespace and
-bucket) run only here.
+Limiting checks (see [rate-limit.md](rate-limit.md)), the 4 Queues checks (see
+[queues.md](queues.md), against a local queue), the KV check and the 2 R2
+checks (see [kv.md](kv.md) and [r2.md](r2.md), against a local namespace and
+bucket) run only here. The test-worker instance also starts with
+`--test-scheduled`, and 2 scheduled-handler checks (see
+[scheduled.md](scheduled.md)) call `/__scheduled`.
 Five streaming checks (see [streaming.md](streaming.md)) repeat Node's under
 workerd: three against this instance and two against the Yesod one.
 6 WebSocket checks (see [websocket.md](websocket.md)) also run only here, since

@@ -40,6 +40,16 @@ module Cloudflare.Workers.R2
   , put
   , delete
   , deleteMany
+    -- * Multipart uploads
+  , MultipartUpload
+  , createMultipartUpload
+  , resumeMultipartUpload
+  , uploadKey
+  , uploadId
+  , UploadedPart (..)
+  , uploadPart
+  , completeMultipartUpload
+  , abortMultipartUpload
     -- * Listing
   , ListOptions (..)
   , defaultList
@@ -253,6 +263,69 @@ deleteMany :: R2Bucket -> [Text] -> IO ()
 deleteMany (R2Bucket b) ks = r2Call (js_deleteMany b (encodeJSON (A.toJSON ks)))
 
 -- ---------------------------------------------------------------------------
+-- Multipart uploads
+-- ---------------------------------------------------------------------------
+
+-- | An in-progress multipart upload: upload parts, then complete or abort.
+newtype MultipartUpload = MultipartUpload JSVal
+
+-- | One uploaded part, to pass to 'completeMultipartUpload'.
+data UploadedPart = UploadedPart
+  { partNumber :: Int
+  , partEtag   :: Text
+  }
+  deriving (Eq, Show)
+
+instance FromJSON UploadedPart where
+  parseJSON = A.withObject "UploadedPart" $ \o ->
+    UploadedPart <$> o .: "partNumber" <*> o .: "etag"
+
+-- | Start a multipart upload for a key. The HTTP and custom metadata come
+-- from 'PutOptions' (@putHttpMetadata@, @putCustomMetadata@); @putOnlyIf@ and
+-- @putSize@ are ignored.
+createMultipartUpload :: R2Bucket -> Text -> PutOptions -> IO MultipartUpload
+createMultipartUpload (R2Bucket b) k opts = do
+  o <- r2Call (js_options (encodeJSON (putJSON opts)) =<< jsNull)
+  MultipartUpload <$> r2Call (js_createMultipart b (textToJS k) o)
+
+-- | Resume a multipart upload from its key and upload id (for example after
+-- the isolate that started it is gone).
+resumeMultipartUpload :: R2Bucket -> Text -> Text -> IO MultipartUpload
+resumeMultipartUpload (R2Bucket b) k uid =
+  MultipartUpload <$> r2Call (js_resumeMultipart b (textToJS k) (textToJS uid))
+
+-- | The key the upload is for.
+uploadKey :: MultipartUpload -> IO Text
+uploadKey (MultipartUpload u) = textFromJS <$> js_uploadKey u
+
+-- | The upload's id, to store and pass to 'resumeMultipartUpload'.
+uploadId :: MultipartUpload -> IO Text
+uploadId (MultipartUpload u) = textFromJS <$> js_uploadId u
+
+-- | Upload one part (part numbers start at 1). A streamed body needs its
+-- length as the last argument (or a 'FixedLengthStream' of that size is
+-- built, as for 'put'); bytes do not. Every part except the last must be the
+-- same size, at least 5 MiB, and the last no larger than the others.
+uploadPart :: MultipartUpload -> Int -> Body -> Maybe Int64 -> IO UploadedPart
+uploadPart (MultipartUpload u) n body size = do
+  v <- bodyToJS body
+  r2Call (js_uploadPart u n v (maybe (-1) fromIntegral size)) >>= \raw ->
+    either (throwIO . R2Exception . T.pack) pure
+      (A.eitherDecodeStrict (TE.encodeUtf8 (textFromJS raw)))
+
+-- | Finish the upload with the uploaded parts, in part-number order, and
+-- return the assembled object. Pass every part: R2 does not reject a list
+-- that omits one, and the omitted bytes are simply left out of the object.
+completeMultipartUpload :: MultipartUpload -> [UploadedPart] -> IO R2Object
+completeMultipartUpload (MultipartUpload u) parts = do
+  let payload = A.toJSON [object ["partNumber" .= n, "etag" .= e] | UploadedPart n e <- parts]
+  r2Call (js_completeMultipart u (encodeJSON payload)) >>= objectFrom
+
+-- | Abort the upload: its uploaded parts are discarded.
+abortMultipartUpload :: MultipartUpload -> IO ()
+abortMultipartUpload (MultipartUpload u) = r2Call (js_abortMultipart u)
+
+-- ---------------------------------------------------------------------------
 -- Listing
 -- ---------------------------------------------------------------------------
 
@@ -406,7 +479,9 @@ r2Call act = do
 -- Imports
 -- ---------------------------------------------------------------------------
 
-foreign import javascript unsafe "['head', 'get', 'put', 'delete', 'list', 'createMultipartUpload'].every(m => typeof $1?.[m] === 'function')"
+-- | A service binding is a Fetcher and answers any method name through RPC,
+-- so it is excluded by its tag.
+foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && ['head', 'get', 'put', 'delete', 'list', 'createMultipartUpload'].every(m => typeof $1?.[m] === 'function')"
   js_isR2 :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1 === null"
@@ -441,6 +516,28 @@ foreign import javascript safe "let v = $3 ?? new Uint8Array(0); if ($4 >= 0 && 
 
 foreign import javascript safe "await $1.delete($2);"
   js_delete :: JSVal -> JSString -> IO ()
+
+foreign import javascript safe "return await $1.createMultipartUpload($2, $3);"
+  js_createMultipart :: JSVal -> JSString -> JSVal -> IO JSVal
+
+foreign import javascript safe "return $1.resumeMultipartUpload($2, $3);"
+  js_resumeMultipart :: JSVal -> JSString -> JSString -> IO JSVal
+
+foreign import javascript unsafe "$1.key"
+  js_uploadKey :: JSVal -> IO JSString
+
+foreign import javascript unsafe "$1.uploadId"
+  js_uploadId :: JSVal -> IO JSString
+
+-- | Like js_put: a stream with a size goes through a FixedLengthStream.
+foreign import javascript safe "let v = $3 ?? new Uint8Array(0); if ($4 >= 0 && v instanceof ReadableStream) { const f = new FixedLengthStream($4); v.pipeTo(f.writable).catch(() => {}); v = f.readable; } const p = await $1.uploadPart($2, v); return JSON.stringify({ partNumber: p.partNumber, etag: p.etag });"
+  js_uploadPart :: JSVal -> Int -> JSVal -> Double -> IO JSString
+
+foreign import javascript safe "return await $1.complete(JSON.parse($2));"
+  js_completeMultipart :: JSVal -> JSString -> IO JSVal
+
+foreign import javascript safe "await $1.abort();"
+  js_abortMultipart :: JSVal -> IO ()
 
 foreign import javascript safe "await $1.delete(JSON.parse($2));"
   js_deleteMany :: JSVal -> JSString -> IO ()

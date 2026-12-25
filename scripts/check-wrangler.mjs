@@ -8,7 +8,8 @@
 // http-client's Manager over fetch (GET, form POST, redirects, gzip, failures).
 // test-worker also gets the local D1 of test/wrangler.toml (binding DB), against
 // which the D1 checks run: Node has no D1, so they exist only here.
-// The Cache API and Rate Limiting checks also run only here, against test-worker.
+// The Cache API, Rate Limiting, scheduled-handler and Queues checks also run
+// only here, against test-worker.
 //
 //   node scripts/check-wrangler.mjs
 //   SHOW_WRANGLER_LOG=1 node scripts/check-wrangler.mjs   # print the log even on success
@@ -89,7 +90,11 @@ function startWrangler(config, extraArgs, readyPath) {
   return instance;
 }
 
-const workers = startWrangler("test/wrangler.toml", ["--var", `UPSTREAM:${upstream.url}`], "/hello");
+const workers = startWrangler(
+  "test/wrangler.toml",
+  ["-c", "test/service-wrangler.toml", "--var", `UPSTREAM:${upstream.url}`, "--test-scheduled"],
+  "/hello",
+);
 const yesod = startWrangler("test/yesod-wrangler.toml", [], "/count");
 const vendor = startWrangler("test/vendor-wrangler.toml", [], "/vectors");
 await workers.start();
@@ -139,6 +144,20 @@ const upstreamChecks = [
   }],
   ["fetch 4xx is a response", async (p) => {
     expectEqual(p, "body", await (await send("/fetch/status/404")).text(), "status=404");
+  }],
+  ["service binding fetch reaches the other Worker", async (p) => {
+    const res = await send("/service/fetch/SERVICE");
+    expectEqual(p, "status", res.status, 200);
+    const body = await res.text();
+    const prefix = "status=200 body=";
+    if (!body.startsWith(prefix)) return p.push(body);
+    expectEqual(p, "echo", JSON.parse(body.slice(prefix.length)), {
+      method: "POST",
+      path: "/echo",
+      search: "?x=1",
+      xtest: "hello",
+      body: "payload",
+    });
   }],
   ["fetch redirect: error rejects without following", async (p) => {
     const before = upstream.hits.length;
@@ -217,6 +236,23 @@ const upstreamChecks = [
       await sleep(50);
     }
     if (state !== "True") p.push(`abort state ${JSON.stringify(state)} after aborting the stream`);
+  }],
+  ["scheduled handler runs from a cron trigger", async (p) => {
+    const res = await send("/__scheduled?cron=*/5+*+*+*+*");
+    expectEqual(p, "status", res.status, 200);
+    const state = await (await send("/scheduled/state")).text();
+    if (!/^\*\/5 \* \* \* \* \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? UTC$/.test(state)) {
+      p.push(`state ${JSON.stringify(state)}`);
+    }
+  }],
+  ["a failing scheduled handler fails the trigger", async (p) => {
+    const res = await send("/__scheduled?cron=fail");
+    if (res.status < 400) p.push(`status ${res.status}, expected an error`);
+    const deadline = Date.now() + 5000;
+    while (!workers.log.includes("unhandled exception in scheduled event") && Date.now() < deadline) await sleep(50);
+    if (!workers.log.includes("unhandled exception in scheduled event")) {
+      p.push("wrangler log has no \"unhandled exception in scheduled event\"");
+    }
   }],
 ];
 
@@ -588,6 +624,54 @@ const rateLimitChecks = [
   }],
 ];
 
+// --- Queues against the local queue of test/wrangler.toml (workerd only) ---
+
+async function waitForReceived(match, ms = 5000) {
+  const deadline = Date.now() + ms;
+  let received = "";
+  while (Date.now() < deadline) {
+    received = await (await send("/queue/received")).text();
+    if (match(received)) return received;
+    await sleep(100);
+  }
+  return received;
+}
+
+const queueChecks = [
+  ["queue send is delivered to the consumer", async (p) => {
+    await send("/queue/reset");
+    const key = `q${Date.now()}`;
+    expectEqual(p, "send", await (await send(`/queue/send/${key}`)).text(), "sent");
+    const received = await waitForReceived((r) => r.includes("body="));
+    const re = new RegExp(
+      `^workers-hs-test \\S+ attempts=1 ts=\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)? UTC body=\\{"kind":"${key}"\\}\\n$`,
+    );
+    if (!re.test(received)) p.push(`received ${JSON.stringify(received)}`);
+  }],
+  ["queue send with delaySeconds 0 is delivered", async (p) => {
+    await send("/queue/reset");
+    await send("/queue/send-delay/0");
+    const received = await waitForReceived((r) => r.includes("body="));
+    if (!received.includes('body={"kind":"delayed"}')) p.push(`received ${JSON.stringify(received)}`);
+  }],
+  ["queue batch sends every message", async (p) => {
+    await send("/queue/reset");
+    await send("/queue/batch");
+    const received = await waitForReceived(
+      (r) => (r.match(/attempts=1/g) ?? []).length >= 2,
+    );
+    for (const kind of ["b1", "b2"]) {
+      if (!received.includes(`body={"kind":"${kind}"}`)) p.push(`no ${kind} in ${JSON.stringify(received)}`);
+    }
+  }],
+  ["queue metrics", async (p) => {
+    const res = await send("/queue/metrics");
+    expectEqual(p, "status", res.status, 200);
+    const body = await res.text();
+    if (!/^\(\d+,\d+,(Nothing|Just \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? UTC)\)$/.test(body)) p.push(body);
+  }],
+];
+
 // --- KV against the local namespace of test/wrangler.toml (workerd only:
 // Node has no KV) -----------------------------------------------------------
 
@@ -652,6 +736,16 @@ const r2Checks = [
     const raw = Buffer.from(res.headers.get("content-disposition") ?? "", "latin1").toString("utf8");
     expectEqual(p, "content-disposition", raw, 'inline; filename="café.txt"');
     await res.text();
+  }],
+  ["r2 multipart upload, resume, complete and abort", async (p) => {
+    const res = await send(`/r2/multipart/m${Date.now()}`);
+    expectEqual(p, "status", res.status, 200);
+    expectEqual(
+      p,
+      "multipart",
+      await res.text(),
+      "size=5242885 tail=world type=text/plain custom=1 parts=[1,2] etags=True aborted=ok",
+    );
   }],
 ];
 
@@ -735,6 +829,11 @@ const d1Checks = [
     const r = await viaD1("/d1/syntax");
     expectEqual(p, "status", r.status, 500);
     if (!/d1: .*syntax error/s.test(r.text)) p.push(r.text);
+  }],
+  ["d1 session reads its own writes and resumes from a bookmark", async (p) => {
+    const r = await viaD1("/d1/session");
+    expectEqual(p, "status", r.status, 200);
+    expectEqual(p, "session", r.text, "before=none | rows=k,v;text:a text:3;text:b text:2 | bookmark=some | resumed=COUNT(*);int:2");
   }],
   ["d1 on a missing binding", async (p) => {
     const r = await viaD1("/d1/missing");
@@ -851,6 +950,10 @@ try {
     }
     report(name, problems);
   }
+  // Let the WebSocket handler threads finish their close handling before the
+  // concurrent-request checks run; otherwise one of them resumes in another
+  // request's context and workerd rejects its I/O.
+  await sleep(500);
   for (const [name, run] of sessionChecks) {
     const problems = [];
     try {
@@ -923,6 +1026,15 @@ try {
     }
     report(name, problems);
   }
+  for (const [name, run] of queueChecks) {
+    const problems = [];
+    try {
+      await run(problems);
+    } catch (e) {
+      problems.push(`threw ${e?.stack ?? e}`);
+    }
+    report(name, problems);
+  }
   for (const [name, run] of streamChecks) {
     const problems = [];
     try {
@@ -950,7 +1062,13 @@ try {
     }
     report(name, problems);
   }
-  if (/uncaught/i.test(workers.log + yesod.log + vendor.log)) {
+  // The failing scheduled event is meant to reject, so workerd logs it as
+  // uncaught; ignore that one line.
+  const logs = (workers.log + yesod.log + vendor.log).replaceAll(
+    "Uncaught RuntimeError: user error (scheduled boom)",
+    "",
+  );
+  if (/uncaught/i.test(logs)) {
     failures += 1;
     console.log("FAIL wrangler log has an uncaught exception");
   }
