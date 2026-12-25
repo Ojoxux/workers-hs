@@ -72,8 +72,9 @@ it is harmless.
 
 Outbound `fetch` from the wasm module to an upstream on `127.0.0.1` works
 under `wrangler dev` with no extra configuration, and every check that passes
-under Node also passes there. No behaviour difference between Node and workerd
-has been found.
+under Node also passes there. The one difference found is `redirect: "error"`
+in `fetch()`: workerd rejected it before compatibility date `2026-12-22` while
+Node's `fetch` accepted it (see below).
 
 ## Two `wrangler dev` instances collide unless separated
 
@@ -259,3 +260,15 @@ so the generated glue is used unmodified.
 Likewise, `@cloudflare/workers-wasi` is not used. It is unmaintained and lacks
 `initialize()`, which forces a dummy `_start` workaround. A hand-written shim of
 21 functions is smaller and more predictable.
+
+## `redirect: "error"` and the compatibility date
+
+Cloudflare added `redirect: "error"` to `fetch()` on 2026-11-28; it is on by
+default from compatibility date `2026-12-22`. The configs here use
+`2026-12-25`, so `Cloudflare.Workers.Fetch`'s `Redirect = Error` works without
+a flag. On an earlier date, workerd rejects the option with `TypeError:
+Invalid redirect value. Use "follow" or "manual". To use "error", enable the
+fetch_redirect_error compatibility flag.` — add
+`compatibility_flags = ["fetch_redirect_error"]` to use it there. Node's
+`fetch` accepts `redirect: "error"` regardless of the date, which is why the
+workerd check in `scripts/check-wrangler.mjs` is the one that guards this.
