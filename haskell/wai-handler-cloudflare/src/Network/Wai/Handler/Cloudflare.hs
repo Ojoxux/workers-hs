@@ -23,6 +23,7 @@ module Network.Wai.Handler.Cloudflare
   , runCloudflareWith
   , runCloudflareWithScheduled
   , runCloudflareWithQueue
+  , applicationHandler
   , contextKey
   , requestContext
   ) where
@@ -67,7 +68,9 @@ runCloudflareWith :: (Env -> IO Application) -> IO ()
 runCloudflareWith mk = runWorker $ \env -> serve <$> mk env
 
 -- | Like 'runCloudflareWith', and also register a cron handler for scheduled
--- events.
+-- events. To combine a cron handler with a queue handler, build a
+-- 'Cloudflare.Workers.Entry.Handlers' with 'applicationHandler' and pass it to
+-- 'Cloudflare.Workers.Entry.runWorkerWith'.
 runCloudflareWithScheduled ::
   (Env -> IO Application) -> (Env -> IO Scheduled.Handler) -> IO ()
 runCloudflareWithScheduled mkApp mkScheduled = runWorkerWith $ \env -> do
@@ -89,6 +92,11 @@ runCloudflareWithQueue mkApp mkQueue = runWorkerWith $ \env -> do
     , scheduledHandler = Nothing
     , queueHandler = Just q
     }
+
+-- | The fetch handler for an 'Application', to put in a
+-- 'Cloudflare.Workers.Entry.Handlers' record next to any other handlers.
+applicationHandler :: Application -> F.Request -> Context -> IO F.Response
+applicationHandler = serve
 
 -- | Where the request's 'Context' is stored in the WAI 'vault'.
 contextKey :: Vault.Key Context

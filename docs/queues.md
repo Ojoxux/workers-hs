@@ -59,7 +59,9 @@ message.
 Register a `Queue.Handler` with `Cloudflare.Workers.Entry.runWorkerWith`
 (or `runQueue` for a Worker with no fetch handler). A WAI or Yesod application
 uses `runCloudflareWithQueue` from `Network.Wai.Handler.Cloudflare`, which
-takes the queue handler next to the application builder.
+takes the queue handler next to the application builder; to combine a queue
+handler with a cron handler, build `Handlers` with `applicationHandler` and
+pass it to `runWorkerWith`.
 
 ```haskell
 import qualified Cloudflare.Workers.Queue as Queue
@@ -67,7 +69,11 @@ import           Cloudflare.Workers.Entry (Handlers (..), runWorkerWith)
 
 main :: IO ()
 main = runWorkerWith $ \env ->
-  pure Handlers { fetchHandler = Just (fetch env), queueHandler = Just consume }
+  pure Handlers
+    { fetchHandler = Just (fetch env)
+    , scheduledHandler = Nothing
+    , queueHandler = Just consume
+    }
 
 consume :: Queue.Handler
 consume batch _ctx = do
