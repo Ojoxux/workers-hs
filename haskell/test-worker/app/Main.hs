@@ -17,6 +17,7 @@ import qualified Cloudflare.Workers.Env     as Env
 import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.KV      as KV
 import qualified Cloudflare.Workers.R2      as R2
+import qualified Cloudflare.Workers.RateLimit as RateLimit
 import           Control.Concurrent         (threadDelay)
 import           Control.Exception          (SomeException, displayException,
                                              try)
@@ -123,6 +124,15 @@ route env req ctx =
     ["cache", "short", "get", k] -> do
       c <- Cache.defaultCache
       ok . maybe "miss" (const "hit") <$> Cache.match c (cacheKey k)
+    ["rate", "limit", name, key] -> do
+      limiter <- RateLimit.rateLimit env name
+      allowed <- RateLimit.limit limiter key
+      pure (ok (if allowed then "allowed" else "limited"))
+    ["rate", "weighted", name, key, d]
+      | Just n <- readMaybe (T.unpack d) -> do
+          limiter <- RateLimit.rateLimit env name
+          allowed <- RateLimit.limitWeighted limiter key n
+          pure (ok (if allowed then "allowed" else "limited"))
     ["status", code]
       | Just n <- readMaybe (T.unpack code) -> pure (F.response n [] (F.bodyText "x"))
     ["body", "echo"] -> F.response 200 [] . F.bodyBytes <$> F.bytes (F.body req)

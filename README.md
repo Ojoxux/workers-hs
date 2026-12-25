@@ -86,8 +86,9 @@ entry imports.
 - Yesod: routing, Template Haskell, sessions in an encrypted cookie, static
   files through Workers Static Assets ([docs/yesod.md](docs/yesod.md)).
 - Workers bindings in `cloudflare-workers`: `fetch`, D1, KV, R2, Workers
-  AI, the Cache API, `waitUntil`, client disconnects (`onAbort`), env and
-  Secrets; persistent on D1; an `http-client` `Manager` over `fetch`.
+  AI, Rate Limiting, the Cache API, `waitUntil`, client disconnects
+  (`onAbort`), env and Secrets; persistent on D1; an `http-client` `Manager`
+  over `fetch`.
 
 Measured under `wrangler dev`:
 
@@ -105,7 +106,7 @@ The limit is 64 MiB uncompressed, so size is not a constraint. Getting Yesod to
 ```
 haskell/wai-handler-cloudflare   the handler: Network.Wai.Handler.Cloudflare
 haskell/yesod-cloudflare         Yesod integrations: WebCrypto session backend, static files via Static Assets
-haskell/cloudflare-workers       typed Workers bindings: Fetch, Env, D1, KV, R2, AI, Cache, Context, runWorker
+haskell/cloudflare-workers       typed Workers bindings: Fetch, Env, D1, KV, R2, AI, RateLimit, Cache, Context, runWorker
 haskell/test-worker              a Worker that exercises cloudflare-workers, for the tests
 haskell/persistent-d1            a persistent backend for D1: Database.Persist.D1
 haskell/test-yesod               a Yesod app that exercises sessions, static files, persistent-d1 and streaming, for the tests
@@ -183,6 +184,7 @@ npm run deploy       # wrangler deploy
 | [docs/kv.md](docs/kv.md) | The KV bindings: usage, options, listing, consistency, limits and errors |
 | [docs/r2.md](docs/r2.md) | The R2 bindings: usage, ranges and conditions, streams of known length, listing, limits and errors |
 | [docs/ai.md](docs/ai.md) | The Workers AI binding: usage, errors, local development and cost |
+| [docs/rate-limit.md](docs/rate-limit.md) | The Rate Limiting binding: configuration, weighted requests, limits and errors |
 | [docs/cache.md](docs/cache.md) | The Cache API bindings: usage, what gets stored, errors and limits |
 | [docs/streaming.md](docs/streaming.md) | Streamed response and request bodies: `bodyStream`, `bodyReader`, WAI and Yesod, errors |
 | [docs/abort.md](docs/abort.md) | Client disconnects: `onAbort`, `aborted`, compatibility and local limits |
