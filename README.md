@@ -87,8 +87,8 @@ entry imports.
   files through Workers Static Assets ([docs/yesod.md](docs/yesod.md)).
 - Workers bindings in `cloudflare-workers`: `fetch`, D1, KV, R2, Workers
   AI, Rate Limiting, the Cache API, Workers Cache (purge and invalidate),
-  `waitUntil`, env and Secrets; persistent on D1; an `http-client`
-  `Manager` over `fetch`.
+  `waitUntil`, client disconnects (`onAbort`), env and Secrets; persistent on
+  D1; an `http-client` `Manager` over `fetch`.
 
 Measured under `wrangler dev`:
 
@@ -188,6 +188,7 @@ npm run deploy       # wrangler deploy
 | [docs/cache.md](docs/cache.md) | The Cache API bindings: usage, what gets stored, errors and limits |
 | [docs/workers-cache.md](docs/workers-cache.md) | Workers Cache: enabling it, purge and invalidate, errors and local limits |
 | [docs/streaming.md](docs/streaming.md) | Streamed response and request bodies: `bodyStream`, `bodyReader`, WAI and Yesod, errors |
+| [docs/abort.md](docs/abort.md) | Client disconnects: `onAbort`, `aborted`, compatibility and local limits |
 | [docs/persistent-d1.md](docs/persistent-d1.md) | persistent on D1: usage, no transactions, the parameter limit, values and migrations |
 | [docs/yesod.md](docs/yesod.md) | The steps from a working WAI handler to a running Yesod application |
 | [docs/development.md](docs/development.md) | Inspecting the wasm module and the fast test loop |

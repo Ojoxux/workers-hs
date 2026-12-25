@@ -114,7 +114,7 @@ invalidate :: Context -> PurgeOptions -> IO PurgeResult
 invalidate = call js_invalidate
 
 call :: (JSVal -> JSString -> IO JSString) -> Context -> PurgeOptions -> IO PurgeResult
-call f (Context ctx) opts = do
+call f (Context ctx _) opts = do
   let json = TE.decodeUtf8 (BL.toStrict (A.encode opts))
   result <- try (awaitJS (f ctx (textToJS json)))
   raw <- either (throwIO . CachingException . jsErrorMessage) (pure . textFromJS) result
