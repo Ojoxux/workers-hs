@@ -39,7 +39,7 @@ example env = do
 | `ai env name` | The binding with that name. Throws `EnvMissing` if absent and `AIException` if it is not Workers AI. |
 | `run binding model input` | Runs a model. The input is any `ToJSON` type and the output any `FromJSON` type. |
 | `runWith binding model opts input` | `run` with `RunOptions`: an AI Gateway (`runGateway`, a `GatewayOptions`) and `runTags`. |
-| `runStream binding model input` | Runs a model with `stream: true` in the input and returns the streamed output as a `Cloudflare.Workers.Fetch.Body`; read it with `F.bodyReader` or `F.bytes`. |
+| `runStream binding model input` | Runs a model and returns its streamed output as a `Cloudflare.Workers.Fetch.Body`; the caller must put `"stream" .= True` in the input. Read it with `F.bodyReader` or `F.bytes`. |
 | `runStreamWith binding model opts input` | `runStream` with `RunOptions`. |
 
 The fields of input and output differ from model to model; the
@@ -54,6 +54,7 @@ Text generation models stream server-sent events when the input has
 {-# LANGUAGE OverloadedStrings #-}
 
 import qualified Cloudflare.Workers.AI    as AI
+import           Cloudflare.Workers.Env   (Env)
 import qualified Cloudflare.Workers.Fetch as F
 import           Data.Aeson               (object, (.=))
 import           Data.Text                (Text)
@@ -75,9 +76,17 @@ that is not a stream throws `AIException`.
 ## AI Gateway options
 
 ```haskell
+{-# LANGUAGE OverloadedStrings #-}
+
+import qualified Cloudflare.Workers.AI  as AI
+import           Cloudflare.Workers.Env (Env)
+import           Data.Aeson             (Value, object, (.=))
+import           Data.Text              (Text)
+
 gatewayRun :: Env -> IO Value
 gatewayRun env = do
   binding <- AI.ai env "AI"
+  let messages = [object ["role" .= ("user" :: Text), "content" .= ("Hello" :: Text)]]
   AI.runWith binding "@cf/openai/gpt-oss-120b"
     AI.defaultRunOptions
       { AI.runGateway = Just (AI.defaultGatewayOptions "my-gateway") {AI.gatewaySkipCache = True}
@@ -86,15 +95,17 @@ gatewayRun env = do
     (object ["messages" .= messages])
 ```
 
-`GatewayOptions` has `gatewayId`, `gatewayCacheKey`, `gatewayCacheTtl` and
-`gatewaySkipCache`; `defaultGatewayOptions` sets only the id.
+`GatewayOptions` has `gatewayId`, `gatewayCacheKey`, `gatewayCacheTtl`
+(seconds) and `gatewaySkipCache`; `defaultGatewayOptions` sets only the id.
 
 ## Not supported
 
 `run` reads one JSON output. A model that returns an image or audio as bytes
 throws `AIException`, as do inputs that need something other than JSON.
 `returnRawResponse`, `websocket`, batch (`queueRequest`) and the WebSocket
-output of `env.AI.run` are not exposed.
+output of `env.AI.run` are not exposed, nor are the gateway options
+`metadata`, `collectLog`, `eventId`, `requestTimeoutMs` and `retries`, or the
+run options `extraHeaders` and `signal`.
 
 ## Errors
 

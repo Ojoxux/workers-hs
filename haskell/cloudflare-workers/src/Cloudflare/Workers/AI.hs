@@ -65,6 +65,7 @@ data GatewayOptions = GatewayOptions
     -- ^ The AI Gateway to route the request through.
   , gatewayCacheKey :: Maybe Text
   , gatewayCacheTtl :: Maybe Int
+    -- ^ How long to cache the response, in seconds.
   , gatewaySkipCache :: Bool
   }
   deriving (Eq, Show)
@@ -125,11 +126,12 @@ runWith (AI binding) model opts input = do
   raw <- either (throwIO . AIException . jsErrorMessage) (pure . textFromJS) result
   either (throwIO . AIException . T.pack) pure (A.eitherDecodeStrict (TE.encodeUtf8 raw))
 
--- | Run a model with @stream: true@ in the input and return the streamed
--- output (server-sent events for text generation models). Read it with
--- "Cloudflare.Workers.Fetch": 'Cloudflare.Workers.Fetch.bodyReader' or
--- 'Cloudflare.Workers.Fetch.bytes'. An output that is not a stream throws
--- 'AIException'.
+-- | Run a model and return its streamed output (server-sent events for text
+-- generation models). The input is passed through unchanged, so the caller
+-- must include @\"stream\" .= True@; without it a text model runs to
+-- completion and the output is not a stream, which throws 'AIException'.
+-- Read the result with "Cloudflare.Workers.Fetch":
+-- 'Cloudflare.Workers.Fetch.bodyReader' or 'Cloudflare.Workers.Fetch.bytes'.
 runStream :: ToJSON input => AI -> Text -> input -> IO Body
 runStream binding model = runStreamWith binding model defaultRunOptions
 
