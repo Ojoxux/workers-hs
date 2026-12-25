@@ -23,6 +23,7 @@ library
   build-depends:
     , base             >=4.17 && <5
     , bytestring
+    , case-insensitive
     , cloudflare-workers
     , http-types
     , iproute

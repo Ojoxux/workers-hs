@@ -18,10 +18,12 @@ executable test-yesod
     , bytestring
     , cloudflare-workers
     , conduit
+    , http-types
     , persistent
     , persistent-d1
     , text
     , time
+    , wai
     , wai-handler-cloudflare
     , yesod-cloudflare
     , yesod-core

@@ -74,6 +74,10 @@ bucket) run only here. The test-worker instance also starts with
 [scheduled.md](scheduled.md)) call `/__scheduled`.
 Five streaming checks (see [streaming.md](streaming.md)) repeat Node's under
 workerd: three against this instance and two against the Yesod one.
+6 WebSocket checks (see [websocket.md](websocket.md)) also run only here, since
+Node has no `WebSocketPair`: text and binary echo and a server close on
+test-worker's `/ws`, and a WebSocket upgrade plus an ordinary HTTP request on
+test-yesod with `runCloudflareWithWebSockets`.
 
 It also starts a second instance, `wrangler dev -c test/yesod-wrangler.toml`,
 and runs two session and CSRF checks against it, two static file checks

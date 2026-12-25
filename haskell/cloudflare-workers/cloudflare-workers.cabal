@@ -38,6 +38,7 @@ library
     Cloudflare.Workers.RateLimit
     Cloudflare.Workers.Scheduled
     Cloudflare.Workers.Service
+    Cloudflare.Workers.WebSocket
   build-depends:
     , aeson
     , base             >=4.17 && <5

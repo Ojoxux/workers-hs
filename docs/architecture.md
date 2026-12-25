@@ -20,12 +20,15 @@ haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.D1        D1 database: query, execute, batch
   Cloudflare.Workers.Queue     send, sendBatch, queue handler, ack and retry
   Cloudflare.Workers.Service   service bindings: call another Worker
+  Cloudflare.Workers.WebSocket accept, upgrade, receive, send, close
   Cloudflare.Workers.Context   waitUntil
   Cloudflare.Workers.Scheduled cron, scheduledTime, noRetry
         |
         v
 haskell/wai-handler-cloudflare runCloudflareWith :: (Env -> IO Application) -> IO ()
                                 runCloudflareWithScheduled (adds a cron handler)
+                                runCloudflareWithQueue (adds a queue handler)
+                                runCloudflareWithWebSockets (adds a WebSocketApp)
         |
         v
 haskell/demo-wai, demo-yesod   WAI / Yesod applications

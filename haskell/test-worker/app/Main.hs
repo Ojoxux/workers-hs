@@ -23,6 +23,7 @@ import qualified Cloudflare.Workers.R2      as R2
 import qualified Cloudflare.Workers.RateLimit as RateLimit
 import qualified Cloudflare.Workers.Scheduled as Scheduled
 import qualified Cloudflare.Workers.Service as Service
+import qualified Cloudflare.Workers.WebSocket as WebSocket
 import           Control.Concurrent         (threadDelay)
 import           Control.Exception          (SomeException, displayException,
                                              try)
@@ -280,6 +281,16 @@ route env req ctx =
             }
       b <- F.bytes (F.responseBody res)
       pure (ok ("status=" <> T.pack (show (F.status res)) <> " body=" <> TE.decodeUtf8 b))
+    ["ws"] -> do
+      ws <- WebSocket.accept
+      res <- WebSocket.upgrade ws
+      waitUntil ctx (echoWs ws)
+      pure res
+    ["ws-proto"] -> do
+      ws <- WebSocket.accept
+      res <- WebSocket.upgradeWith ws "chat"
+      waitUntil ctx (echoWs ws)
+      pure res
     ["fetch", "redirect-error"] -> do
       up <- Env.var env "UPSTREAM"
       r <- try (F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Error})
@@ -751,6 +762,17 @@ endlessWrites = unsafePerformIO (newIORef 0)
 abortFired :: IORef Bool
 abortFired = unsafePerformIO (newIORef False)
 {-# NOINLINE abortFired #-}
+
+-- | Echo text messages with an @echo:@ prefix and binary messages as they
+-- are; @bye@ closes the connection with code 1000.
+echoWs :: WebSocket.WebSocket -> IO ()
+echoWs ws = do
+  m <- WebSocket.receive ws
+  case m of
+    Nothing -> pure ()
+    Just (WebSocket.TextMessage "bye") -> WebSocket.close ws 1000 "bye"
+    Just (WebSocket.TextMessage t) -> WebSocket.sendText ws ("echo:" <> t) >> echoWs ws
+    Just (WebSocket.BinaryMessage b) -> WebSocket.sendBytes ws b >> echoWs ws
 
 queueReceived :: IORef [Text]
 queueReceived = unsafePerformIO (newIORef [])
