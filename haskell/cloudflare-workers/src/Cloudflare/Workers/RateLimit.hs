@@ -56,8 +56,11 @@ rateLimit env name =
       pure (RateLimit v)
 
 -- | Count one unit against @key@: 'True' while the key is under its limit.
+-- Sends only @key@, as a runtime that predates @delta@ rejects the option.
 limit :: RateLimit -> Text -> IO Bool
-limit rl key = limitWeighted rl key 1
+limit (RateLimit binding) key = do
+  result <- try (awaitJS (js_limit binding (textToJS key)))
+  either (throwIO . RateLimitException . jsErrorMessage) pure result
 
 -- | Count @delta@ units against @key@: 'True' while the key is under its
 -- limit. The call is allowed while the count is below the limit even if
@@ -65,7 +68,7 @@ limit rl key = limitWeighted rl key 1
 -- 'RateLimitException'.
 limitWeighted :: RateLimit -> Text -> Int -> IO Bool
 limitWeighted (RateLimit binding) key delta = do
-  result <- try (awaitJS (js_limit binding (textToJS key) delta))
+  result <- try (awaitJS (js_limitWeighted binding (textToJS key) delta))
   either (throwIO . RateLimitException . jsErrorMessage) pure result
 
 -- ---------------------------------------------------------------------------
@@ -75,5 +78,8 @@ limitWeighted (RateLimit binding) key delta = do
 foreign import javascript unsafe "typeof $1 === 'object' && $1 !== null && typeof $1.limit === 'function'"
   js_isRateLimit :: JSVal -> IO Bool
 
+foreign import javascript safe "return (await $1.limit({ key: $2 })).success;"
+  js_limit :: JSVal -> JSString -> IO Bool
+
 foreign import javascript safe "return (await $1.limit({ key: $2, delta: $3 })).success;"
-  js_limit :: JSVal -> JSString -> Int -> IO Bool
+  js_limitWeighted :: JSVal -> JSString -> Int -> IO Bool

@@ -59,7 +59,8 @@ third. `delta` must be positive; `0` or less throws `RateLimitException`.
   consistent and separate per location, so requests can exceed the limit while
   counts sync and the same key in two locations has two allowances.
 - **Not a strict limit.** Use it to shed load, not to enforce a quota exactly.
-- **`delta` needs Wrangler 4.157.0 or later** in local development.
+- **`delta` (`limitWeighted`) needs Wrangler 4.157.0 or later** in local
+  development. `limit` sends only the key, so it works on earlier versions.
 
 ## Errors
 

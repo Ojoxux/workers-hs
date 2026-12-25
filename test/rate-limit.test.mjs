@@ -15,7 +15,7 @@ async function call(path, limit) {
   return { status: res.status, text: await res.text() };
 }
 
-test("limit passes the key and a delta of 1, and maps success to allowed", async () => {
+test("limit passes only the key, and maps success to allowed", async () => {
   const calls = [];
   const limit = async (...args) => (calls.push(args), { success: true });
   assert.deepEqual(await call("/rate/limit/RL/user-1", limit), { status: 200, text: "allowed" });
@@ -23,10 +23,7 @@ test("limit passes the key and a delta of 1, and maps success to allowed", async
     status: 200,
     text: "limited",
   });
-  assert.deepEqual(calls, [
-    [{ key: "user-1", delta: 1 }],
-    [{ key: "user-2", delta: 1 }],
-  ]);
+  assert.deepEqual(calls, [[{ key: "user-1" }], [{ key: "user-2" }]]);
 });
 
 test("limitWeighted passes the delta", async () => {
