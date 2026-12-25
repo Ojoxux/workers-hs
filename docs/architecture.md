@@ -18,6 +18,7 @@ haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Fetch     Request / Body / Response, fetch
   Cloudflare.Workers.Env       var, lookupVar
   Cloudflare.Workers.D1        D1 database: query, execute, batch
+  Cloudflare.Workers.Service   service bindings: call another Worker
   Cloudflare.Workers.Context   waitUntil
         |
         v

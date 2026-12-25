@@ -36,6 +36,7 @@ module Cloudflare.Workers.Fetch.Internal
   , toJSResponse
   , cloneResponse
   , bodyToJS
+  , fetchVia
   ) where
 
 import           Control.Concurrent              (forkIO)
@@ -292,6 +293,18 @@ fetch req = do
     Left err -> throwIO (FetchException (url req) err)
     Right v  -> fromJSResponse v
 
+-- | Send a request through a Fetcher object (a service binding) instead of
+-- the global @fetch@. Used by "Cloudflare.Workers.Service".
+fetchVia :: JSVal -> Request -> IO Response
+fetchVia fetcher req = do
+  hs <- headerPairs (outgoingHeaders (body req) (headers req))
+  b <- bodyToJS (body req)
+  requestInit <- js_mkInit (bytesToJS (method req)) hs b (redirectToJS (redirect req))
+  result <- try (awaitJS (js_fetchVia fetcher (textToJS (url req)) requestInit))
+  case result of
+    Left err -> throwIO (FetchException (url req) err)
+    Right v  -> fromJSResponse v
+
 outgoingHeaders :: Body -> RequestHeaders -> RequestHeaders
 outgoingHeaders (BytesBody _) = filter ((/= hContentLength) . fst)
 outgoingHeaders (JSBody _)    = id
@@ -414,6 +427,9 @@ foreign import javascript unsafe "({ method: $1, headers: $2, body: $3, redirect
 
 foreign import javascript safe "fetch($1, $2)"
   js_fetch :: JSString -> JSVal -> IO JSVal
+
+foreign import javascript safe "return $1.fetch($2, $3);"
+  js_fetchVia :: JSVal -> JSString -> JSVal -> IO JSVal
 
 foreign import javascript safe "return $1.clone();"
   js_clone :: JSVal -> IO JSVal
