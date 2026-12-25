@@ -471,6 +471,29 @@ route env req ctx =
             [[v]] -> renderD1 v
             other -> T.pack (show other)
       pure (ok ("batch=" <> either (const "failed") (const "succeeded") outcome <> " count=" <> n))
+    ["d1", "session"] -> do
+      db <- D1.d1 env "DB"
+      exec db "CREATE TABLE IF NOT EXISTS sess (k TEXT, v TEXT)" []
+      exec db "DELETE FROM sess" []
+      s <- D1.withSession db D1.FirstPrimary
+      before <- D1.getBookmark s
+      _ <- D1.sessionExecute s (D1.Statement "INSERT INTO sess VALUES (?, ?)" [D1.D1Text "a", D1.D1Text "1"])
+      _ <-
+        D1.sessionBatch
+          s
+          [ D1.Statement "INSERT INTO sess VALUES (?, ?)" [D1.D1Text "b", D1.D1Text "2"]
+          , D1.Statement "UPDATE sess SET v = '3' WHERE k = 'a'" []
+          ]
+      rows <- D1.sessionQuery s (D1.Statement "SELECT k, v FROM sess ORDER BY k" [])
+      bookmark <- D1.getBookmark s
+      resumed <- maybe (fail "session has no bookmark") (D1.withSessionBookmark db) bookmark
+      rows2 <- D1.sessionQuery resumed (D1.Statement "SELECT COUNT(*) FROM sess" [])
+      pure . ok . T.intercalate " | " $
+        [ "before=" <> maybe "none" (const "some") before
+        , "rows=" <> T.replace "\n" ";" (renderRows rows)
+        , "bookmark=" <> maybe "none" (const "some") bookmark
+        , "resumed=" <> T.replace "\n" ";" (renderRows rows2)
+        ]
     ["d1", "syntax"] -> do
       db <- D1.d1 env "DB"
       _ <- D1.query db (D1.Statement "SELEC 1" [])

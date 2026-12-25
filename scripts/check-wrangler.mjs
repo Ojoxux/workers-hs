@@ -721,6 +721,11 @@ const d1Checks = [
     expectEqual(p, "status", r.status, 500);
     if (!/d1: .*syntax error/s.test(r.text)) p.push(r.text);
   }],
+  ["d1 session reads its own writes and resumes from a bookmark", async (p) => {
+    const r = await viaD1("/d1/session");
+    expectEqual(p, "status", r.status, 200);
+    expectEqual(p, "session", r.text, "before=none | rows=k,v;text:a text:3;text:b text:2 | bookmark=some | resumed=COUNT(*);int:2");
+  }],
   ["d1 on a missing binding", async (p) => {
     const r = await viaD1("/d1/missing");
     expectEqual(p, "status", r.status, 500);
