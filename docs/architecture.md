@@ -11,13 +11,14 @@ runtime/runtime.mjs            makeWorker (package workers-hs): boot once per is
   +-- generated/ghc_wasm_jsffi.js   JSFFI glue, emitted by post-link.mjs
   +-- generated/app.wasm       the Haskell program
         |
-        |  exports: setEnv, workerMain, handleRequest, handleScheduled
+        |  exports: setEnv, workerMain, handleRequest, handleScheduled, handleQueue
         v
 haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Entry     runWorker :: (Env -> IO Handler) -> IO ()
   Cloudflare.Workers.Fetch     Request / Body / Response, fetch
   Cloudflare.Workers.Env       var, lookupVar
   Cloudflare.Workers.D1        D1 database: query, execute, batch
+  Cloudflare.Workers.Queue     send, sendBatch, queue handler, ack and retry
   Cloudflare.Workers.Context   waitUntil
   Cloudflare.Workers.Scheduled cron, scheduledTime, noRetry
         |
@@ -55,6 +56,8 @@ haskell/shims/*                stand-ins (network, entropy) for packages that la
 6. **Every cron event** — `handleScheduled(controller, ctx)` runs the
    scheduled handler; an exception is logged and rethrown, so the event
    fails (and is retried unless `noRetry` was called).
+7. **Every queue batch** — `handleQueue(batch, ctx)` runs the queue handler;
+   an exception is logged and rethrown, so Cloudflare retries the batch.
 
 Instantiation is deferred to the first request rather than done at module scope,
 so it is billed as request time instead of counting against the much tighter
@@ -109,9 +112,9 @@ it explicitly — the one wasm-specific line an application needs:
 foreign export javascript "workerMain" main :: IO ()
 ```
 
-The handler lives in an `IORef` inside `Cloudflare.Workers.Entry`, next to the
-env. `setEnv` and `handleRequest` are exported by the library, so the
-application still writes exactly one `foreign export`.
+The handlers live in an `IORef` inside `Cloudflare.Workers.Entry`, next to the
+env. `setEnv`, `handleRequest` and `handleQueue` are exported by the library,
+so the application still writes exactly one `foreign export`.
 
 WAI's continuation-passing shape — `Application = Request -> (Response -> IO
 ResponseReceived) -> IO ResponseReceived` — cannot be observed from JavaScript,

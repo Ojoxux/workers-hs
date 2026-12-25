@@ -44,7 +44,11 @@ import           Cloudflare.Workers.Entry   (Handlers (..), runWorkerWith)
 
 main :: IO ()
 main = runWorkerWith $ \env ->
-  pure Handlers { fetchHandler = Just (fetch env), scheduledHandler = Just (scheduled env) }
+  pure Handlers
+    { fetchHandler = Just (fetch env)
+    , scheduledHandler = Just (scheduled env)
+    , queueHandler = Nothing
+    }
 ```
 
 `runScheduled` registers a scheduled handler and no fetch handler.

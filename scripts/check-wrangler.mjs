@@ -8,8 +8,8 @@
 // http-client's Manager over fetch (GET, form POST, redirects, gzip, failures).
 // test-worker also gets the local D1 of test/wrangler.toml (binding DB), against
 // which the D1 checks run: Node has no D1, so they exist only here.
-// The Cache API, Rate Limiting and scheduled-handler checks also run only here,
-// against test-worker.
+// The Cache API, Rate Limiting, scheduled-handler and Queues checks also run
+// only here, against test-worker.
 //
 //   node scripts/check-wrangler.mjs
 //   SHOW_WRANGLER_LOG=1 node scripts/check-wrangler.mjs   # print the log even on success
@@ -525,6 +525,54 @@ const rateLimitChecks = [
   }],
 ];
 
+// --- Queues against the local queue of test/wrangler.toml (workerd only) ---
+
+async function waitForReceived(match, ms = 5000) {
+  const deadline = Date.now() + ms;
+  let received = "";
+  while (Date.now() < deadline) {
+    received = await (await send("/queue/received")).text();
+    if (match(received)) return received;
+    await sleep(100);
+  }
+  return received;
+}
+
+const queueChecks = [
+  ["queue send is delivered to the consumer", async (p) => {
+    await send("/queue/reset");
+    const key = `q${Date.now()}`;
+    expectEqual(p, "send", await (await send(`/queue/send/${key}`)).text(), "sent");
+    const received = await waitForReceived((r) => r.includes("body="));
+    const re = new RegExp(
+      `^workers-hs-test \\S+ attempts=1 ts=\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d(\\.\\d+)? UTC body=\\{"kind":"${key}"\\}\\n$`,
+    );
+    if (!re.test(received)) p.push(`received ${JSON.stringify(received)}`);
+  }],
+  ["queue send with delaySeconds 0 is delivered", async (p) => {
+    await send("/queue/reset");
+    await send("/queue/send-delay/0");
+    const received = await waitForReceived((r) => r.includes("body="));
+    if (!received.includes('body={"kind":"delayed"}')) p.push(`received ${JSON.stringify(received)}`);
+  }],
+  ["queue batch sends every message", async (p) => {
+    await send("/queue/reset");
+    await send("/queue/batch");
+    const received = await waitForReceived(
+      (r) => (r.match(/attempts=1/g) ?? []).length >= 2,
+    );
+    for (const kind of ["b1", "b2"]) {
+      if (!received.includes(`body={"kind":"${kind}"}`)) p.push(`no ${kind} in ${JSON.stringify(received)}`);
+    }
+  }],
+  ["queue metrics", async (p) => {
+    const res = await send("/queue/metrics");
+    expectEqual(p, "status", res.status, 200);
+    const body = await res.text();
+    if (!/^\(\d+,\d+,(Nothing|Just \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? UTC)\)$/.test(body)) p.push(body);
+  }],
+];
+
 // --- KV against the local namespace of test/wrangler.toml (workerd only:
 // Node has no KV) -----------------------------------------------------------
 
@@ -843,6 +891,15 @@ try {
     report(name, problems);
   }
   for (const [name, run] of rateLimitChecks) {
+    const problems = [];
+    try {
+      await run(problems);
+    } catch (e) {
+      problems.push(`threw ${e?.stack ?? e}`);
+    }
+    report(name, problems);
+  }
+  for (const [name, run] of queueChecks) {
     const problems = [];
     try {
       await run(problems);

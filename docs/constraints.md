@@ -14,14 +14,14 @@ rts/Main.h:15:5: note: previous declaration is here
 ```
 
 `rts/Main.h` already declares `hs_main`. Hence exports are named `setEnv`,
-`workerMain` and `handleRequest` instead. Any name in the RTS's C namespace is
-a hazard; avoid the `hs_` prefix entirely.
+`workerMain`, `handleRequest` and `handleQueue` instead. Any name in the RTS's
+C namespace is a hazard; avoid the `hs_` prefix entirely.
 
 ## JSFFI exports do not need `-optl-Wl,--export`
 
 GHC emits the wasm exports for `foreign export javascript` automatically.
-`scripts/inspect-wasm.mjs` confirms `setEnv`, `workerMain` and `handleRequest`
-are all present with only:
+`scripts/inspect-wasm.mjs` confirms `setEnv`, `workerMain`, `handleRequest`
+and `handleQueue` are all present with only:
 
 ```
 -no-hs-main -optl-mexec-model=reactor

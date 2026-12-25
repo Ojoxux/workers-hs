@@ -4,8 +4,9 @@
 //   export default makeWorker(wasmModule, jsffi);
 //
 // Boots the Haskell wasm reactor module once per isolate and forwards every
-// fetch event to the `handleRequest` export and every scheduled (cron) event
-// to `handleScheduled`, both defined by Cloudflare.Workers.Entry.
+// fetch event to the `handleRequest` export, every scheduled (cron) event to
+// `handleScheduled` and every queue batch to `handleQueue`, all defined by
+// Cloudflare.Workers.Entry.
 //
 // Boot order, on the first event:
 //   1. string-valued env entries become the WASI environ (unless envAsEnviron
@@ -19,7 +20,8 @@
 // ray id (the cf-ray header, or a generated UUID); the details go to
 // console.error under the same id. exposeErrors: true, for development, puts
 // the details in the response body as well. A scheduled event that fails is
-// logged and rethrown, so Cloudflare sees the invocation as failed.
+// logged and rethrown, so Cloudflare sees the invocation as failed; a queue
+// batch that fails is logged and rethrown, so Cloudflare retries the batch.
 //
 // Instantiation happens on the first event rather than at module scope, so
 // it is billed as request time instead of against the startup CPU limit.
@@ -104,6 +106,18 @@ export function makeWorker(wasmModule, jsffi, { envAsEnviron = true, exposeError
       }
 
       return instance.exports.handleScheduled(controller, ctx);
+    },
+
+    async queue(batch, env = {}, ctx) {
+      let instance;
+      try {
+        instance = await ensureBoot(env);
+      } catch (err) {
+        console.error(`wasm boot failed in queue event: ${err?.stack ?? err}\n`);
+        throw err;
+      }
+
+      return instance.exports.handleQueue(batch, ctx);
     },
   };
 }

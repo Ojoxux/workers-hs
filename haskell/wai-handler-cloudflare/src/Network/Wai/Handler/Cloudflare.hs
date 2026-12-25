@@ -22,6 +22,8 @@ module Network.Wai.Handler.Cloudflare
   ( runCloudflare
   , runCloudflareWith
   , runCloudflareWithScheduled
+  , runCloudflareWithQueue
+  , applicationHandler
   , contextKey
   , requestContext
   ) where
@@ -34,6 +36,7 @@ import qualified Cloudflare.Workers.Scheduled as Scheduled
 import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.Fetch.Internal as FI
 import           Cloudflare.Workers.Internal.FFI (consoleError)
+import qualified Cloudflare.Workers.Queue   as Queue
 import           Control.Concurrent         (forkIO, newEmptyMVar, putMVar,
                                              takeMVar, tryPutMVar)
 import           Control.Exception          (SomeException, displayException,
@@ -65,13 +68,35 @@ runCloudflareWith :: (Env -> IO Application) -> IO ()
 runCloudflareWith mk = runWorker $ \env -> serve <$> mk env
 
 -- | Like 'runCloudflareWith', and also register a cron handler for scheduled
--- events.
+-- events. To combine a cron handler with a queue handler, build a
+-- 'Cloudflare.Workers.Entry.Handlers' with 'applicationHandler' and pass it to
+-- 'Cloudflare.Workers.Entry.runWorkerWith'.
 runCloudflareWithScheduled ::
   (Env -> IO Application) -> (Env -> IO Scheduled.Handler) -> IO ()
 runCloudflareWithScheduled mkApp mkScheduled = runWorkerWith $ \env -> do
   app <- mkApp env
   scheduled <- mkScheduled env
-  pure Handlers {fetchHandler = Just (serve app), scheduledHandler = Just scheduled}
+  pure Handlers
+    { fetchHandler = Just (serve app)
+    , scheduledHandler = Just scheduled
+    , queueHandler = Nothing
+    }
+
+-- | Like 'runCloudflareWith', and also register a queue consumer handler.
+runCloudflareWithQueue :: (Env -> IO Application) -> (Env -> IO Queue.Handler) -> IO ()
+runCloudflareWithQueue mkApp mkQueue = runWorkerWith $ \env -> do
+  app <- mkApp env
+  q <- mkQueue env
+  pure Handlers
+    { fetchHandler = Just (serve app)
+    , scheduledHandler = Nothing
+    , queueHandler = Just q
+    }
+
+-- | The fetch handler for an 'Application', to put in a
+-- 'Cloudflare.Workers.Entry.Handlers' record next to any other handlers.
+applicationHandler :: Application -> F.Request -> Context -> IO F.Response
+applicationHandler = serve
 
 -- | Where the request's 'Context' is stored in the WAI 'vault'.
 contextKey :: Vault.Key Context
