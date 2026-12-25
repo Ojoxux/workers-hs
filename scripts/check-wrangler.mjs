@@ -194,6 +194,22 @@ const upstreamChecks = [
     while (!workers.log.includes("waitUntil: user error (boom)") && Date.now() < deadline) await sleep(50);
     if (!workers.log.includes("waitUntil: user error (boom)")) p.push("wrangler log has no \"waitUntil: user error (boom)\"");
   }],
+  ["request.signal fires when the client aborts a streamed response", async (p) => {
+    await send("/abort/reset");
+    const controller = new AbortController();
+    const res = await send("/abort/stream", { signal: controller.signal });
+    const reader = res.body.getReader();
+    await reader.read();
+    controller.abort();
+    const deadline = Date.now() + 3000;
+    let state = "";
+    while (Date.now() < deadline) {
+      state = await (await send("/abort/state")).text();
+      if (state === "True") break;
+      await sleep(50);
+    }
+    if (state !== "True") p.push(`abort state ${JSON.stringify(state)} after aborting the stream`);
+  }],
 ];
 
 // --- session checks against test-yesod (Node covers the same in

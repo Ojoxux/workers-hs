@@ -177,6 +177,14 @@ route env req ctx =
       pure (ok "armed")
     ["abort", "state"] -> ok . T.pack . show <$> readIORef abortFired
     ["abort", "aborted"] -> ok . T.pack . show <$> Context.aborted ctx
+    -- A streamed response that keeps running, to abort from the client.
+    ["abort", "stream"] -> do
+      Context.onAbort ctx (writeIORef abortFired True)
+      F.response 200 [] <$> F.bodyStream (\write flush ->
+        forM_ [1 :: Int .. 100] $ \i -> do
+          write (BB.intDec i <> "\n")
+          flush
+          threadDelay 100000)
     ["cookies", "set"] ->
       pure (F.response 200 [("set-cookie", "a=1; Path=/"), ("set-cookie", "b=2; Path=/")] (F.bodyText "ok"))
     ["cookies", "fetched"] -> do
