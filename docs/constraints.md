@@ -228,15 +228,17 @@ what makes a 4.1 MiB Yesod build unremarkable.
 ## Compatibility date and Wrangler
 
 Every `wrangler.toml` here sets `compatibility_date = "2026-12-17"`, the latest
-date Wrangler 4.177.0 supports, and `wrangler` is `^4.177.0`. Between the
-previous date (`2026-09-01`) and this one, the runtime changes that touch this
-project are:
+date Wrangler 4.177.0 supports, and `wrangler` is `^4.177.0`. Wrangler 4.177.0
+requires Node.js 22.19.0 or later (the Nix dev shell's Node meets this). Between
+the previous date (`2026-09-01`) and this one, the runtime changes that touch
+this project are:
 
 - `2026-11-17`: the new module registry is the default (imports and
   `ghc_wasm_jsffi.js` work unchanged), `Request.signal` fires on client
-  disconnect, `pipeTo()` propagates errors and closure back to the source,
-  and a request's `cache` option no longer overrides the origin's
-  `Cache-Control`.
+  disconnect, `pipeTo()` propagates errors and closure back to the source for
+  JavaScript-backed destination writables (not native ones such as the
+  `FixedLengthStream` R2 uploads use), and a request's `cache` option no
+  longer overrides the origin's `Cache-Control`.
 - `2026-12-01`: WebAssembly modules are named after their module in stack
   traces instead of by a hash, and `Temporal` is available to JavaScript.
 - `2026-12-22` (not yet reachable from Wrangler 4.177.0): `redirect: "error"`
