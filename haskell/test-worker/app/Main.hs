@@ -1,5 +1,6 @@
 {-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- | A Worker that exercises cloudflare-workers, one route per behaviour.
 -- Driven by test/*.test.mjs; not an example to copy.
@@ -159,6 +160,16 @@ route env req ctx =
       F.fetch req {F.url = up <> "/echo", F.body = F.bodyText "rewritten"}
     ["fetch", "unreachable"] -> F.fetch F.request {F.url = "http://127.0.0.1:1/"}
     ["fetch", "badurl"] -> F.fetch F.request {F.url = "not a url"}
+    ["fetch", "redirect-error"] -> do
+      up <- Env.var env "UPSTREAM"
+      r <- try (F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Error})
+      pure . ok $ case r of
+        Left (e :: SomeException) -> "rejected: " <> T.pack (displayException e)
+        Right res -> "status=" <> T.pack (show (F.status res))
+    ["fetch", "redirect-manual"] -> do
+      up <- Env.var env "UPSTREAM"
+      res <- F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Manual}
+      pure (ok ("status=" <> T.pack (show (F.status res))))
     ["wait", "beacon"] -> do
       up <- Env.var env "UPSTREAM"
       waitUntil ctx (void (F.fetch F.request {F.url = up <> "/beacon"}))

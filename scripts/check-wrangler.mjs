@@ -140,6 +140,14 @@ const upstreamChecks = [
   ["fetch 4xx is a response", async (p) => {
     expectEqual(p, "body", await (await send("/fetch/status/404")).text(), "status=404");
   }],
+  ["fetch redirect: error rejects without following", async (p) => {
+    const before = upstream.hits.length;
+    const res = await send("/fetch/redirect-error");
+    expectEqual(p, "status", res.status, 200);
+    const body = await res.text();
+    if (!/^rejected: fetch .* failed: TypeError/.test(body)) p.push(body);
+    expectEqual(p, "upstream hits", upstream.hits.slice(before).map((h) => h.url), ["/redirect"]);
+  }],
   ["fetch proxy streams body", async (p) => {
     const res = await send("/fetch/proxy", { method: "POST", body: "streamed" });
     expectEqual(p, "status", res.status, 200);

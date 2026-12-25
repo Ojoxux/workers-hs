@@ -1,3 +1,4 @@
 name = "workers-hs"
 main = "src/index.mjs"
 compatibility_date = "2026-09-01"
+compatibility_flags = ["fetch_redirect_error"]

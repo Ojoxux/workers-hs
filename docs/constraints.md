@@ -235,3 +235,15 @@ so the generated glue is used unmodified.
 Likewise, `@cloudflare/workers-wasi` is not used. It is unmaintained and lacks
 `initialize()`, which forces a dummy `_start` workaround. A hand-written shim of
 21 functions is smaller and more predictable.
+
+## `redirect: "error"` needs a compatibility flag before 2026-12-22
+
+Cloudflare added `redirect: "error"` to `fetch()` on 2026-11-28; it becomes the
+default for compatibility dates from `2026-12-22`. With Wrangler 4.177.0's
+latest date (`2026-12-17`) it must be enabled with
+`compatibility_flags = ["fetch_redirect_error"]`, which every `wrangler.toml`
+here sets. Without it, constructing a `Request` with `redirect: "error"` throws
+`TypeError: Invalid redirect value. Use "follow" or "manual".` — so
+`Cloudflare.Workers.Fetch`'s `Redirect = Error` only works with the flag or a
+date on or after `2026-12-22`. Projects on an older date can add the flag;
+once on `2026-12-22` or later it can be removed.
