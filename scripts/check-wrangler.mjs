@@ -451,14 +451,23 @@ const cacheChecks = [
 
 // --- the Rate Limiting binding (workerd only: Node has no simulation) ------
 
+// Counters reset on the minute; a burst that straddles the reset would see
+// the limit come back and look like a failure.
+async function beforeRateLimitReset() {
+  const intoMinute = Date.now() % 60000;
+  if (intoMinute > 50000) await sleep(60000 - intoMinute + 100);
+}
+
 const rateLimitChecks = [
   ["rate limit allows up to the limit, then refuses", async (p) => {
+    await beforeRateLimitReset();
     const key = `k${Date.now()}`;
     const results = [];
     for (let i = 0; i < 4; i++) results.push(await (await send(`/rate/limit/RL/${key}`)).text());
     expectEqual(p, "results", results, ["allowed", "allowed", "allowed", "limited"]);
   }],
   ["rate limit weighted calls consume delta units", async (p) => {
+    await beforeRateLimitReset();
     const key = `w${Date.now()}`;
     const results = [];
     // limit 3: a call is allowed while the count is below 3, so two calls of
