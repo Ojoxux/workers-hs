@@ -23,6 +23,7 @@ module Cloudflare.Workers.WebSocket
   , Message (..)
   , accept
   , upgrade
+  , upgradeWith
   , receive
   , sendText
   , sendBytes
@@ -71,6 +72,12 @@ accept = WebSocket <$> wsCall js_accept
 upgrade :: WebSocket -> IO FI.Response
 upgrade (WebSocket st) = wsCall (js_upgrade st) >>= FI.fromJSResponse
 
+-- | 'upgrade' selecting a subprotocol: send a @Sec-WebSocket-Protocol@ header
+-- with the one the client offered in @Sec-WebSocket-Protocol@.
+upgradeWith :: WebSocket -> Text -> IO FI.Response
+upgradeWith (WebSocket st) proto =
+  wsCall (js_upgradeWith st (textToJS proto)) >>= FI.fromJSResponse
+
 -- | Wait for the next message; 'Nothing' once the connection has closed.
 receive :: WebSocket -> IO (Maybe Message)
 receive (WebSocket st) = do
@@ -110,6 +117,9 @@ foreign import javascript safe "const pair = new WebSocketPair(); const client =
 
 foreign import javascript safe "return new Response(null, { status: 101, webSocket: $1.client });"
   js_upgrade :: JSVal -> IO JSVal
+
+foreign import javascript safe "return new Response(null, { status: 101, webSocket: $1.client, headers: { 'Sec-WebSocket-Protocol': $2 } });"
+  js_upgradeWith :: JSVal -> JSString -> IO JSVal
 
 foreign import javascript safe "return new Promise((resolve) => { const st = $1; if (st.queue.length > 0) resolve(st.queue.shift()); else if (st.closed) resolve(null); else st.waiting.push(resolve); });"
   js_receive :: JSVal -> IO JSVal

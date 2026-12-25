@@ -361,8 +361,9 @@ cloneResponse r = case rOriginal r of
 
 -- | @new Response(body, ...)@ throws for these unless the body is @null@.
 --
--- 101 is listed for completeness: @new Response@ rejects it regardless, as it
--- is only valid for WebSocket upgrades, which are not supported.
+-- 101 is listed for completeness: @new Response@ rejects it regardless. A
+-- WebSocket upgrade is built by "Cloudflare.Workers.WebSocket" as a JS
+-- Response and returned through 'rOriginal', so it never reaches this.
 hasNullBody :: Int -> Bool
 hasNullBody code = code `elem` [101, 204, 205, 304]
 

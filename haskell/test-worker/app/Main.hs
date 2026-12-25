@@ -191,6 +191,11 @@ route env req ctx =
       res <- WebSocket.upgrade ws
       waitUntil ctx (echoWs ws)
       pure res
+    ["ws-proto"] -> do
+      ws <- WebSocket.accept
+      res <- WebSocket.upgradeWith ws "chat"
+      waitUntil ctx (echoWs ws)
+      pure res
     ["fetch", "redirect-error"] -> do
       up <- Env.var env "UPSTREAM"
       r <- try (F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Error})

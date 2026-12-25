@@ -22,6 +22,7 @@ module Network.Wai.Handler.Cloudflare
   ( runCloudflare
   , runCloudflareWith
   , WebSocketApp
+  , WebSocketAction (..)
   , runCloudflareWithWebSockets
   , contextKey
   , requestContext
@@ -66,15 +67,27 @@ runCloudflare app = runCloudflareWith (\_ -> pure app)
 runCloudflareWith :: (Env -> IO Application) -> IO ()
 runCloudflareWith mk = runWorker $ \env -> serve <$> mk env
 
--- | Handles a WebSocket connection for an upgrade request: the WAI 'Request'
--- and the accepted 'WebSocket.WebSocket'. It runs on its own thread for as
--- long as the connection is open; the connection itself keeps the isolate
--- alive.
-type WebSocketApp = Request -> WebSocket.WebSocket -> IO ()
+-- | What a 'WebSocketApp' decides for an upgrade request.
+data WebSocketAction
+  = WebSocketAccept (WebSocket.WebSocket -> IO ())
+    -- ^ Accept the upgrade and handle the connection.
+  | WebSocketAcceptWith Text (WebSocket.WebSocket -> IO ())
+    -- ^ Accept it, selecting a subprotocol the client offered in
+    -- @Sec-WebSocket-Protocol@.
+  | WebSocketRefuse Response
+    -- ^ Refuse the upgrade with an ordinary WAI response (401, 403, ...); no
+    -- WebSocket is created.
+
+-- | Decides an upgrade request: the WAI 'Request' (with its 'Context' in the
+-- vault) to a 'WebSocketAction'. The handler runs on its own thread for as
+-- long as the connection is open; the connection keeps the isolate alive
+-- while it is open, and @waitUntil@ keeps it alive for the handler after the
+-- client disconnects.
+type WebSocketApp = Request -> IO WebSocketAction
 
 -- | Like 'runCloudflareWith', and also handle WebSocket upgrade requests with
--- a 'WebSocketApp'. A request whose @Upgrade@ header contains @websocket@ goes
--- to the 'WebSocketApp'; every other request goes to the 'Application'.
+-- a 'WebSocketApp'. A request whose @Upgrade@ header is @websocket@ goes to
+-- the 'WebSocketApp'; every other request goes to the 'Application'.
 runCloudflareWithWebSockets :: (Env -> IO Application) -> (Env -> IO WebSocketApp) -> IO ()
 runCloudflareWithWebSockets mkApp mkWebSocket = runWorker $ \env -> do
   app <- mkApp env
@@ -85,26 +98,39 @@ serveWithWebSockets :: Application -> WebSocketApp -> F.Request -> Context -> IO
 serveWithWebSockets app wsApp freq ctx
   | isWebSocketUpgrade (F.headers freq) = do
       req <- toWaiRequest freq ctx
+      wsApp req >>= \case
+        WebSocketRefuse res -> do
+          (fres, written) <- fromWaiResponse res
+          written
+          pure fres
+        WebSocketAccept handler -> acceptAndRun req handler Nothing
+        WebSocketAcceptWith proto handler -> acceptAndRun req handler (Just proto)
+  | otherwise = serve app freq ctx
+  where
+    acceptAndRun req handler proto = do
       ws <- WebSocket.accept
-      res <- WebSocket.upgrade ws
-      _ <- forkIO $ do
-        r <- try (wsApp req ws)
+      res <- maybe (WebSocket.upgrade ws) (WebSocket.upgradeWith ws) proto
+      finished <- newEmptyMVar
+      _ <- forkIO $ flip finally (putMVar finished ()) $ do
+        r <- try (handler ws)
         case r of
           Right () -> closeQuietly ws 1000 "done"
           Left (e :: SomeException) -> do
             consoleError ("wai-handler-cloudflare: websocket: " <> T.pack (displayException e))
             closeQuietly ws 1011 "internal error"
+      waitUntil ctx (takeMVar finished)
       pure res
-  | otherwise = serve app freq ctx
 
 closeQuietly :: WebSocket.WebSocket -> Int -> Text -> IO ()
 closeQuietly ws code reason = void (try (WebSocket.close ws code reason) :: IO (Either SomeException ()))
 
--- | Whether the request asks to upgrade to a WebSocket.
+-- | Whether the request asks to upgrade to a WebSocket: an @Upgrade@ header
+-- whose whole value is @websocket@ (case-insensitive). Other values (such as
+-- @h2c, websocket@) are left to the 'Application'.
 isWebSocketUpgrade :: RequestHeaders -> Bool
 isWebSocketUpgrade hs =
   any
-    (\(n, v) -> CI.foldCase n == "upgrade" && "websocket" `B.isInfixOf` BC.map toLower v)
+    (\(n, v) -> CI.foldCase n == "upgrade" && BC.map toLower (BC.strip v) == "websocket")
     hs
 
 -- | Where the request's 'Context' is stored in the WAI 'vault'.

@@ -47,8 +47,10 @@ import           Database.Persist.D1            (createD1Pool, d1MigrationSql,
 import           Database.Persist.Sql           (fromSqlKey, runSqlPool, toSqlKey)
 import           Database.Persist.TH
 import qualified Cloudflare.Workers.WebSocket   as WebSocket
+import           Network.HTTP.Types             (status403)
 import qualified Network.Wai                    as Wai
-import           Network.Wai.Handler.Cloudflare (runCloudflareWithWebSockets)
+import           Network.Wai.Handler.Cloudflare (WebSocketAction (..),
+                                                 runCloudflareWithWebSockets)
 import           Text.Read                      (readMaybe)
 import           Yesod.Cloudflare.Session
 import           Yesod.Cloudflare.Static        (assetsStatic, staticFilesTracked)
@@ -326,10 +328,10 @@ main = runCloudflareWithWebSockets
     missing _                  = Nothing
 
     -- WebSocket connections on /ws echo; other paths are refused.
-    wsApp :: Wai.Request -> WebSocket.WebSocket -> IO ()
-    wsApp req ws
-      | Wai.pathInfo req == ["ws"] = echoWs ws
-      | otherwise = WebSocket.close ws 1008 "not found"
+    wsApp :: Wai.Request -> IO WebSocketAction
+    wsApp req
+      | Wai.pathInfo req == ["ws"] = pure (WebSocketAccept echoWs)
+      | otherwise = pure (WebSocketRefuse (Wai.responseLBS status403 [] "forbidden"))
 
     echoWs :: WebSocket.WebSocket -> IO ()
     echoWs ws = do

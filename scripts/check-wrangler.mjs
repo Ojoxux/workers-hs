@@ -224,9 +224,9 @@ const upstreamChecks = [
 
 // Open a WebSocket, send each message as the previous one is answered, and
 // resolve with the messages received and the close code and reason.
-function wsExchange(url, messages) {
+function wsExchange(url, messages, protocols = []) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, protocols);
     ws.binaryType = "arraybuffer";
     const got = [];
     let next = 0;
@@ -245,7 +245,7 @@ function wsExchange(url, messages) {
     };
     ws.onclose = (event) => {
       clearTimeout(timeout);
-      resolve({ got, code: event.code, reason: event.reason });
+      resolve({ got, code: event.code, reason: event.reason, protocol: ws.protocol });
     };
     ws.onerror = () => {
       clearTimeout(timeout);
@@ -269,6 +269,24 @@ const webSocketChecks = [
     const url = workers.base.replace(/^http/, "ws") + "/ws";
     const { code, reason } = await wsExchange(url, ["bye"]);
     expectEqual(p, "close", [code, reason], [1000, "bye"]);
+  }],
+  ["websocket subprotocol is selected", async (p) => {
+    const url = workers.base.replace(/^http/, "ws") + "/ws-proto";
+    const { got, protocol } = await wsExchange(url, ["hi"], ["chat"]);
+    expectEqual(p, "protocol", protocol, "chat");
+    expectEqual(p, "messages", got, ["echo:hi"]);
+  }],
+  ["a refused upgrade is not connected", async (p) => {
+    const url = yesod.base.replace(/^http/, "ws") + "/nope";
+    const outcome = await new Promise((resolve) => {
+      const ws = new WebSocket(url);
+      ws.onopen = () => {
+        ws.close();
+        resolve("open");
+      };
+      ws.onerror = () => resolve("refused");
+    });
+    expectEqual(p, "outcome", outcome, "refused");
   }],
   ["yesod app handles a websocket upgrade on /ws", async (p) => {
     const url = yesod.base.replace(/^http/, "ws") + "/ws";

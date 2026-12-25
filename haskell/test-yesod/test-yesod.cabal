@@ -18,6 +18,7 @@ executable test-yesod
     , bytestring
     , cloudflare-workers
     , conduit
+    , http-types
     , persistent
     , persistent-d1
     , text
