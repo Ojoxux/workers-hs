@@ -101,7 +101,9 @@ serveWithWebSockets app wsApp freq ctx
       wsApp req >>= \case
         WebSocketRefuse res -> do
           (fres, written) <- fromWaiResponse res
-          written
+          -- Do not wait for a streamed refusal body here: the writer would
+          -- block waiting for a reader that only arrives once this returns.
+          waitUntil ctx written
           pure fres
         WebSocketAccept handler -> acceptAndRun req handler Nothing
         WebSocketAcceptWith proto handler -> acceptAndRun req handler (Just proto)
