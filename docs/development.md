@@ -60,7 +60,7 @@ prints wrangler's log even when everything passes (it is always printed on
 failure).
 
 The first instance also has a local D1 database (binding `DB` in `test/wrangler.toml`)
-and runs 21 D1 checks against it (see [d1.md](d1.md)). D1 runs only under
+and runs 22 D1 checks against it (see [d1.md](d1.md)). D1 runs only under
 `wrangler dev`: Node has no D1, so these checks are not in `test/cases.mjs`. For
 the same reason, the 3 Cache API checks (see [cache.md](cache.md)), the 3 Rate
 Limiting checks (see [rate-limit.md](rate-limit.md)), the KV check and the R2
