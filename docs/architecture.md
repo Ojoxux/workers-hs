@@ -11,7 +11,7 @@ runtime/runtime.mjs            makeWorker (package workers-hs): boot once per is
   +-- generated/ghc_wasm_jsffi.js   JSFFI glue, emitted by post-link.mjs
   +-- generated/app.wasm       the Haskell program
         |
-        |  exports: setEnv, workerMain, handleRequest
+        |  exports: setEnv, workerMain, handleRequest, handleScheduled
         v
 haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Entry     runWorker :: (Env -> IO Handler) -> IO ()
@@ -19,9 +19,11 @@ haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Env       var, lookupVar
   Cloudflare.Workers.D1        D1 database: query, execute, batch
   Cloudflare.Workers.Context   waitUntil
+  Cloudflare.Workers.Scheduled cron, scheduledTime, noRetry
         |
         v
 haskell/wai-handler-cloudflare runCloudflareWith :: (Env -> IO Application) -> IO ()
+                                runCloudflareWithScheduled (adds a cron handler)
         |
         v
 haskell/demo-wai, demo-yesod   WAI / Yesod applications
@@ -50,6 +52,9 @@ haskell/shims/*                stand-ins (network, entropy) for packages that la
    `Request`, runs the handler, and converts the result. JSFFI exports are
    asynchronous, so JavaScript receives a `Promise<Response>`. An exception
    becomes a generic 500, and its details are written to `console.error`.
+6. **Every cron event** — `handleScheduled(controller, ctx)` runs the
+   scheduled handler; an exception is logged and rethrown, so the event
+   fails (and is retried unless `noRetry` was called).
 
 Instantiation is deferred to the first request rather than done at module scope,
 so it is billed as request time instead of counting against the much tighter

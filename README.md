@@ -87,8 +87,9 @@ entry imports.
   files through Workers Static Assets ([docs/yesod.md](docs/yesod.md)).
 - Workers bindings in `cloudflare-workers`: `fetch`, D1, KV, R2, Workers
   AI, Rate Limiting, the Cache API, Workers Cache (purge and invalidate),
-  `waitUntil`, client disconnects (`onAbort`), env and Secrets; persistent on
-  D1; an `http-client` `Manager` over `fetch`.
+  `waitUntil`, client disconnects (`onAbort`), env and Secrets; Cron Triggers
+  (a scheduled handler); persistent on D1; an `http-client` `Manager` over
+  `fetch`.
 
 Measured under `wrangler dev`:
 
@@ -106,7 +107,7 @@ The limit is 64 MiB uncompressed, so size is not a constraint. Getting Yesod to
 ```
 haskell/wai-handler-cloudflare   the handler: Network.Wai.Handler.Cloudflare
 haskell/yesod-cloudflare         Yesod integrations: WebCrypto session backend, static files via Static Assets
-haskell/cloudflare-workers       typed Workers bindings: Fetch, Env, D1, KV, R2, AI, RateLimit, Cache, Caching, Context, runWorker
+haskell/cloudflare-workers       typed Workers bindings: Fetch, Env, D1, KV, R2, AI, RateLimit, Cache, Caching, Context, Scheduled, runWorker
 haskell/test-worker              a Worker that exercises cloudflare-workers, for the tests
 haskell/persistent-d1            a persistent backend for D1: Database.Persist.D1
 haskell/test-yesod               a Yesod app that exercises sessions, static files, persistent-d1 and streaming, for the tests
@@ -189,6 +190,7 @@ npm run deploy       # wrangler deploy
 | [docs/workers-cache.md](docs/workers-cache.md) | Workers Cache: enabling it, purge and invalidate, errors and local limits |
 | [docs/streaming.md](docs/streaming.md) | Streamed response and request bodies: `bodyStream`, `bodyReader`, WAI and Yesod, errors |
 | [docs/abort.md](docs/abort.md) | Client disconnects: `onAbort`, `aborted`, compatibility and local limits |
+| [docs/scheduled.md](docs/scheduled.md) | Cron Triggers: registering a scheduled handler, `cron`, `scheduledTime`, `noRetry`, failures |
 | [docs/persistent-d1.md](docs/persistent-d1.md) | persistent on D1: usage, no transactions, the parameter limit, values and migrations |
 | [docs/yesod.md](docs/yesod.md) | The steps from a working WAI handler to a running Yesod application |
 | [docs/development.md](docs/development.md) | Inspecting the wasm module and the fast test loop |
