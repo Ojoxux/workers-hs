@@ -40,6 +40,7 @@ module Cloudflare.Workers.D1
   , query
   , execute
   , batch
+  , D1Exception (..)
     -- * Sessions
   , D1Session
   , SessionConstraint (..)
@@ -49,7 +50,6 @@ module Cloudflare.Workers.D1
   , sessionQuery
   , sessionExecute
   , sessionBatch
-  , D1Exception (..)
   ) where
 
 import           Control.Exception               (Exception (..), throwIO, try)
@@ -193,18 +193,23 @@ withSession (D1Database db) constraint = do
   pure (D1Session v)
 
 -- | Resume a session from a bookmark returned by 'getBookmark' (in this or an
--- earlier invocation).
+-- earlier invocation). A blank bookmark throws 'D1Exception': workerd would
+-- otherwise treat it as 'FirstUnconstrained' and silently drop the
+-- consistency guarantee.
 withSessionBookmark :: D1Database -> Text -> IO D1Session
-withSessionBookmark (D1Database db) bookmark = do
-  v <- d1Call (js_withSession db (textToJS bookmark))
-  pure (D1Session v)
+withSessionBookmark (D1Database db) bookmark
+  | T.null (T.strip bookmark) = throwIO (D1Exception "bookmark is empty")
+  | otherwise = do
+      v <- d1Call (js_withSession db (textToJS bookmark))
+      pure (D1Session v)
 
 constraintToJS :: SessionConstraint -> Text
 constraintToJS FirstPrimary = "first-primary"
 constraintToJS FirstUnconstrained = "first-unconstrained"
 
--- | The latest bookmark across the session's queries, or 'Nothing' before any
--- query has run.
+-- | The latest bookmark across the session's queries. A session started with
+-- 'withSession' has 'Nothing' before its first query; a session resumed with
+-- 'withSessionBookmark' has the bookmark it was given straight away.
 getBookmark :: D1Session -> IO (Maybe Text)
 getBookmark (D1Session s) = do
   v <- js_bookmark s
