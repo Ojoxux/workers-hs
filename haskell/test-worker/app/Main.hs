@@ -1,5 +1,6 @@
 {-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 -- | A Worker that exercises cloudflare-workers, one route per behaviour.
 -- Driven by test/*.test.mjs; not an example to copy.
@@ -9,6 +10,7 @@ import qualified Cloudflare.Workers.AI      as AI
 import           Cloudflare.Workers.Context (Context, waitUntil)
 import qualified Cloudflare.Workers.Context as Context
 import qualified Cloudflare.Workers.Cache   as Cache
+import qualified Cloudflare.Workers.Caching as Caching
 import qualified Cloudflare.Workers.Crypto  as Crypto
 import qualified Cloudflare.Workers.D1      as D1
 import           Cloudflare.Workers.Entry   (runWorker)
@@ -133,6 +135,19 @@ route env req ctx =
           limiter <- RateLimit.rateLimit env name
           allowed <- RateLimit.limitWeighted limiter key n
           pure (ok (if allowed then "allowed" else "limited"))
+    -- tags, prefixes (comma separated) and all (1 or 0) as hex query params.
+    ["caching", action]
+      | Just [tags, prefixes, allFlag] <- params req ["tags", "prefixes", "all"] -> do
+          let split s = if T.null s then [] else T.splitOn "," s
+              opts = Caching.defaultPurgeOptions
+                { Caching.purgeTags = split (TE.decodeUtf8 tags)
+                , Caching.purgePathPrefixes = split (TE.decodeUtf8 prefixes)
+                , Caching.purgeEverything = allFlag == "1"
+                }
+              run = if action == "invalidate" then Caching.invalidate else Caching.purge
+          r <- run ctx opts
+          let errors = map (\e -> T.pack (show (Caching.purgeErrorCode e)) <> "=" <> Caching.purgeErrorMessage e) (Caching.purgeErrors r)
+          pure . ok $ T.intercalate " " (T.pack (show (Caching.purgeSuccess r)) : errors)
     ["status", code]
       | Just n <- readMaybe (T.unpack code) -> pure (F.response n [] (F.bodyText "x"))
     ["body", "echo"] -> F.response 200 [] . F.bodyBytes <$> F.bytes (F.body req)
@@ -170,6 +185,16 @@ route env req ctx =
       F.fetch req {F.url = up <> "/echo", F.body = F.bodyText "rewritten"}
     ["fetch", "unreachable"] -> F.fetch F.request {F.url = "http://127.0.0.1:1/"}
     ["fetch", "badurl"] -> F.fetch F.request {F.url = "not a url"}
+    ["fetch", "redirect-error"] -> do
+      up <- Env.var env "UPSTREAM"
+      r <- try (F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Error})
+      pure . ok $ case r of
+        Left (e :: SomeException) -> "rejected: " <> T.pack (displayException e)
+        Right res -> "status=" <> T.pack (show (F.status res))
+    ["fetch", "redirect-manual"] -> do
+      up <- Env.var env "UPSTREAM"
+      res <- F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Manual}
+      pure (ok ("status=" <> T.pack (show (F.status res))))
     ["wait", "beacon"] -> do
       up <- Env.var env "UPSTREAM"
       waitUntil ctx (void (F.fetch F.request {F.url = up <> "/beacon"}))

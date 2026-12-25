@@ -47,6 +47,19 @@ test("a JS exception keeps its name", async () => {
   assert.match(await res.text(), /fetch not a url failed: TypeError: /);
 });
 
+test("redirect: error rejects a redirect without following it", async () => {
+  const before = upstream.hits.length;
+  const res = await send("/fetch/redirect-error");
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /^rejected: fetch .* failed: TypeError/);
+  assert.deepEqual(upstream.hits.slice(before).map((h) => h.url), ["/redirect"]);
+});
+
+test("redirect: manual returns the redirect response", async () => {
+  const res = await send("/fetch/redirect-manual");
+  assert.equal(await res.text(), "status=302");
+});
+
 test("a replaced body does not keep the inbound content-length", async () => {
   const res = await send("/fetch/rewrite", {
     method: "POST",
