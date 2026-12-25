@@ -656,6 +656,16 @@ const r2Checks = [
     expectEqual(p, "content-disposition", raw, 'inline; filename="café.txt"');
     await res.text();
   }],
+  ["r2 multipart upload, resume, complete and abort", async (p) => {
+    const res = await send(`/r2/multipart/m${Date.now()}`);
+    expectEqual(p, "status", res.status, 200);
+    expectEqual(
+      p,
+      "multipart",
+      await res.text(),
+      "size=5242885 tail=world type=text/plain custom=1 parts=[1,2] etags=True aborted=ok",
+    );
+  }],
 ];
 
 // --- streamed bodies ---------------------------------------------------------

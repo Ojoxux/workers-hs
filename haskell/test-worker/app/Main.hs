@@ -185,6 +185,7 @@ route env req ctx =
       output <- AI.run binding "@cf/test/model" (A.object [])
       pure (ok (T.intercalate "," (Map.findWithDefault [] "words" (output :: Map.Map Text [Text]))))
     ["r2", "flow", run] -> ok <$> r2Flow env run
+    ["r2", "multipart", run] -> ok <$> multipartFlow env run
     -- Metadata headers as a client receives them.
     ["r2", "disposition", run] -> do
       b <- R2.r2 env "R2"
@@ -519,6 +520,46 @@ route env req ctx =
 
 -- | Each Cache behaviour on keys under k, one line per check.
 
+
+-- | Create a multipart upload, upload two parts (the second resumed and
+-- streamed), complete it, read it back, then abort another upload.
+multipartFlow :: Env -> Text -> IO Text
+multipartFlow env run = do
+  b <- R2.r2 env "R2"
+  let key = run <> "/multi"
+  up <-
+    R2.createMultipartUpload
+      b
+      key
+      R2.defaultPut
+        { R2.putHttpMetadata = R2.defaultHttpMetadata {R2.contentType = Just "text/plain"}
+        , R2.putCustomMetadata = Map.fromList [("a", "1")]
+        }
+  -- R2 requires every part but the last to be at least 5 MiB.
+  let part1 = B.replicate (5 * 1024 * 1024) 97
+  p1 <- R2.uploadPart up 1 (F.bodyBytes part1) Nothing
+  uid <- R2.uploadId up
+  k <- R2.uploadKey up
+  resumed <- R2.resumeMultipartUpload b k uid
+  stream <- F.bodyStream (\write _ -> write "world")
+  p2 <- R2.uploadPart resumed 2 stream (Just 5)
+  obj <- R2.completeMultipartUpload resumed [p1, p2]
+  got <- R2.get b key R2.defaultGet {R2.getRange = Just (R2.RangeSuffix 5)}
+  tailText <- case got of
+    Just (R2.Found _ bd) -> F.text bd
+    _ -> pure "missing"
+  up3 <- R2.createMultipartUpload b (run <> "/aborted") R2.defaultPut
+  _ <- R2.uploadPart up3 1 (F.bodyBytes "x") Nothing
+  R2.abortMultipartUpload up3
+  pure . T.intercalate " " $
+    [ "size=" <> T.pack (show (R2.size obj))
+    , "tail=" <> tailText
+    , "type=" <> maybe "none" id (R2.contentType (R2.httpMetadata obj))
+    , "custom=" <> maybe "none" id (Map.lookup "a" (R2.customMetadata obj))
+    , "parts=" <> T.pack (show (map R2.partNumber [p1, p2]))
+    , "etags=" <> T.pack (show (all (not . T.null . R2.partEtag) [p1, p2]))
+    , "aborted=ok"
+    ]
 
 r2Flow :: Env -> Text -> IO Text
 r2Flow env run = do
