@@ -37,6 +37,7 @@ library
     Cloudflare.Workers.R2
     Cloudflare.Workers.RateLimit
     Cloudflare.Workers.Scheduled
+    Cloudflare.Workers.Service
   build-depends:
     , aeson
     , base             >=4.17 && <5

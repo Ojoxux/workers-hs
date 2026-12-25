@@ -22,6 +22,7 @@ import qualified Cloudflare.Workers.KV      as KV
 import qualified Cloudflare.Workers.R2      as R2
 import qualified Cloudflare.Workers.RateLimit as RateLimit
 import qualified Cloudflare.Workers.Scheduled as Scheduled
+import qualified Cloudflare.Workers.Service as Service
 import           Control.Concurrent         (threadDelay)
 import           Control.Exception          (SomeException, displayException,
                                              try)
@@ -265,6 +266,19 @@ route env req ctx =
       F.fetch req {F.url = up <> "/echo", F.body = F.bodyText "rewritten"}
     ["fetch", "unreachable"] -> F.fetch F.request {F.url = "http://127.0.0.1:1/"}
     ["fetch", "badurl"] -> F.fetch F.request {F.url = "not a url"}
+    ["service", "fetch", name] -> do
+      svc <- Service.service env name
+      res <-
+        Service.fetch
+          svc
+          F.request
+            { F.method = "POST"
+            , F.url = "https://service.test/echo?x=1"
+            , F.headers = [("x-test", "hello")]
+            , F.body = F.bodyText "payload"
+            }
+      b <- F.bytes (F.responseBody res)
+      pure (ok ("status=" <> T.pack (show (F.status res)) <> " body=" <> TE.decodeUtf8 b))
     ["fetch", "redirect-error"] -> do
       up <- Env.var env "UPSTREAM"
       r <- try (F.fetch F.request {F.url = up <> "/redirect", F.redirect = F.Error})

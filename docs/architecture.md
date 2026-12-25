@@ -19,6 +19,7 @@ haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Env       var, lookupVar
   Cloudflare.Workers.D1        D1 database: query, execute, batch
   Cloudflare.Workers.Queue     send, sendBatch, queue handler, ack and retry
+  Cloudflare.Workers.Service   service bindings: call another Worker
   Cloudflare.Workers.Context   waitUntil
   Cloudflare.Workers.Scheduled cron, scheduledTime, noRetry
         |

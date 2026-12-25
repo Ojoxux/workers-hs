@@ -406,7 +406,9 @@ r2Call act = do
 -- Imports
 -- ---------------------------------------------------------------------------
 
-foreign import javascript unsafe "['head', 'get', 'put', 'delete', 'list', 'createMultipartUpload'].every(m => typeof $1?.[m] === 'function')"
+-- | A service binding is a Fetcher and answers any method name through RPC,
+-- so it is excluded by its tag.
+foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && ['head', 'get', 'put', 'delete', 'list', 'createMultipartUpload'].every(m => typeof $1?.[m] === 'function')"
   js_isR2 :: JSVal -> IO Bool
 
 foreign import javascript unsafe "$1 === null"

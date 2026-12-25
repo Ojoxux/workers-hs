@@ -90,7 +90,11 @@ function startWrangler(config, extraArgs, readyPath) {
   return instance;
 }
 
-const workers = startWrangler("test/wrangler.toml", ["--var", `UPSTREAM:${upstream.url}`, "--test-scheduled"], "/hello");
+const workers = startWrangler(
+  "test/wrangler.toml",
+  ["-c", "test/service-wrangler.toml", "--var", `UPSTREAM:${upstream.url}`, "--test-scheduled"],
+  "/hello",
+);
 const yesod = startWrangler("test/yesod-wrangler.toml", [], "/count");
 const vendor = startWrangler("test/vendor-wrangler.toml", [], "/vectors");
 await workers.start();
@@ -140,6 +144,20 @@ const upstreamChecks = [
   }],
   ["fetch 4xx is a response", async (p) => {
     expectEqual(p, "body", await (await send("/fetch/status/404")).text(), "status=404");
+  }],
+  ["service binding fetch reaches the other Worker", async (p) => {
+    const res = await send("/service/fetch/SERVICE");
+    expectEqual(p, "status", res.status, 200);
+    const body = await res.text();
+    const prefix = "status=200 body=";
+    if (!body.startsWith(prefix)) return p.push(body);
+    expectEqual(p, "echo", JSON.parse(body.slice(prefix.length)), {
+      method: "POST",
+      path: "/echo",
+      search: "?x=1",
+      xtest: "hello",
+      body: "payload",
+    });
   }],
   ["fetch redirect: error rejects without following", async (p) => {
     const before = upstream.hits.length;

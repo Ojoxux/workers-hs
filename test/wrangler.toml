@@ -31,6 +31,13 @@ namespace_id = "1001"
   limit = 3
   period = 60
 
+# Local service binding for the service checks in scripts/check-wrangler.mjs;
+# the target Worker is test/service-wrangler.toml, started together with this
+# one.
+[[services]]
+binding = "SERVICE"
+service = "workers-hs-service"
+
 # Cron trigger for the scheduled-handler check in scripts/check-wrangler.mjs.
 [triggers]
 crons = ["*/5 * * * *"]

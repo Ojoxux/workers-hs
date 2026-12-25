@@ -153,8 +153,9 @@ encode = TE.decodeUtf8 . BL.toStrict . A.encode
 -- ---------------------------------------------------------------------------
 
 -- | R2, D1 and KV have no @run@ of their own; a D1 statement does, but is not
--- a binding.
-foreign import javascript unsafe "typeof $1 === 'object' && $1 !== null && typeof $1.run === 'function'"
+-- a binding. A service binding is a Fetcher and answers any method name
+-- through RPC, so it is excluded by its tag.
+foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && typeof $1 === 'object' && $1 !== null && typeof $1.run === 'function'"
   js_isAI :: JSVal -> IO Bool
 
 -- | A stream would serialize as @{}@, so it is refused here.

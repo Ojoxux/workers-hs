@@ -51,10 +51,13 @@ node scripts/check-wrangler.mjs
 
 It needs builds of `test-worker`, `test-yesod` and `test-vendor` in `.test-build/` (`scripts/test.sh` makes
 them). The script starts the upstream server from `test/harness.mjs`, runs
-`wrangler dev -c test/wrangler.toml` on a free port with `UPSTREAM` pointing at
-it, waits for `/hello`, and then runs the shared cases in `test/cases.mjs` plus
-workerd-only checks that need the upstream: outbound fetch, Set-Cookie
-passthrough, and `waitUntil` work continuing after the response. wrangler and
+`wrangler dev -c test/wrangler.toml -c test/service-wrangler.toml` on a free
+port with `UPSTREAM` pointing at it, waits for `/hello`, and then runs the
+shared cases in `test/cases.mjs` plus workerd-only checks that need the
+upstream: outbound fetch, Set-Cookie passthrough, and `waitUntil` work
+continuing after the response. The second config is the Worker behind the
+`SERVICE` binding, for the service-binding check (see
+[service.md](service.md)). wrangler and
 the upstream are stopped on exit, failure or Ctrl-C. `SHOW_WRANGLER_LOG=1`
 prints wrangler's log even when everything passes (it is always printed on
 failure).
