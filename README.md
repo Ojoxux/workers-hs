@@ -183,7 +183,7 @@ npm run deploy       # wrangler deploy
 | [docs/d1.md](docs/d1.md) | The D1 bindings: configuration, API, how values map, batches and errors |
 | [docs/kv.md](docs/kv.md) | The KV bindings: usage, options, listing, consistency, limits and errors |
 | [docs/r2.md](docs/r2.md) | The R2 bindings: usage, ranges and conditions, streams of known length, listing, limits and errors |
-| [docs/ai.md](docs/ai.md) | The Workers AI binding: usage, errors, local development and cost |
+| [docs/ai.md](docs/ai.md) | The Workers AI binding: usage, streaming, AI Gateway options, errors, local development and cost |
 | [docs/rate-limit.md](docs/rate-limit.md) | The Rate Limiting binding: configuration, weighted requests, limits and errors |
 | [docs/cache.md](docs/cache.md) | The Cache API bindings: usage, what gets stored, errors and limits |
 | [docs/workers-cache.md](docs/workers-cache.md) | Workers Cache: enabling it, purge and invalidate, errors and local limits |

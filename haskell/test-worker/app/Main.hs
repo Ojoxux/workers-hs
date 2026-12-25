@@ -99,6 +99,34 @@ route env req ctx =
       binding <- AI.ai env name
       output <- AI.run binding model (input :: A.Value)
       pure (ok (TE.decodeUtf8 (B.toStrict (A.encode (output :: A.Value)))))
+    ["ai", "run-with", name]
+      | Just [gw, key, ttl, skip, tags] <- params req ["gateway", "key", "ttl", "skip", "tags"] -> do
+          (model, input) <- F.bytes (F.body req) >>= either fail pure . A.eitherDecodeStrict
+          binding <- AI.ai env name
+          let str = TE.decodeUtf8
+              opt t = if T.null t then Nothing else Just t
+              gateway =
+                (AI.defaultGatewayOptions (str gw))
+                  { AI.gatewayCacheKey = opt (str key)
+                  , AI.gatewayCacheTtl = opt (str ttl) >>= readMaybe . T.unpack
+                  , AI.gatewaySkipCache = skip == "1"
+                  }
+              opts =
+                AI.defaultRunOptions
+                  { AI.runGateway = if T.null (str gw) then Nothing else Just gateway
+                  , AI.runTags = maybe [] (T.splitOn ",") (opt (str tags))
+                  }
+          output <- AI.runWith binding model opts (input :: A.Value)
+          pure (ok (TE.decodeUtf8 (B.toStrict (A.encode (output :: A.Value)))))
+    ["ai", "stream", name] -> do
+      (model, input) <- F.bytes (F.body req) >>= either fail pure . A.eitherDecodeStrict
+      binding <- AI.ai env name
+      body <- AI.runStream binding model (input :: A.Value)
+      next <- F.bodyReader body
+      let go acc = do
+            c <- next
+            if B.null c then pure acc else go (acc <> c)
+      ok . TE.decodeUtf8 <$> go B.empty
     ["ai", "typed"] -> do
       binding <- AI.ai env "AI"
       output <- AI.run binding "@cf/test/model" (A.object [])
