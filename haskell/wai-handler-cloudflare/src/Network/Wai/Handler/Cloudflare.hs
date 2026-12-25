@@ -21,6 +21,8 @@
 module Network.Wai.Handler.Cloudflare
   ( runCloudflare
   , runCloudflareWith
+  , WebSocketApp
+  , runCloudflareWithWebSockets
   , contextKey
   , requestContext
   ) where
@@ -28,6 +30,7 @@ module Network.Wai.Handler.Cloudflare
 import           Cloudflare.Workers.Context (Context, waitUntil)
 import           Cloudflare.Workers.Entry   (runWorker)
 import           Cloudflare.Workers.Env     (Env)
+import qualified Cloudflare.Workers.WebSocket as WebSocket
 import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.Fetch.Internal as FI
 import           Cloudflare.Workers.Internal.FFI (consoleError)
@@ -40,6 +43,8 @@ import qualified Data.ByteString            as B
 import qualified Data.ByteString.Builder    as BB
 import qualified Data.ByteString.Char8      as BC
 import qualified Data.ByteString.Lazy       as BL
+import qualified Data.CaseInsensitive       as CI
+import           Data.Char                  (toLower)
 import           Data.IP                    (IP (..), fromIPv4, toHostAddress6)
 import           Data.Text                  (Text)
 import qualified Data.Text                  as T
@@ -60,6 +65,47 @@ runCloudflare app = runCloudflareWith (\_ -> pure app)
 -- | Build the 'Application' from the Worker's env, once per isolate.
 runCloudflareWith :: (Env -> IO Application) -> IO ()
 runCloudflareWith mk = runWorker $ \env -> serve <$> mk env
+
+-- | Handles a WebSocket connection for an upgrade request: the WAI 'Request'
+-- and the accepted 'WebSocket.WebSocket'. It runs on its own thread for as
+-- long as the connection is open; the connection itself keeps the isolate
+-- alive.
+type WebSocketApp = Request -> WebSocket.WebSocket -> IO ()
+
+-- | Like 'runCloudflareWith', and also handle WebSocket upgrade requests with
+-- a 'WebSocketApp'. A request whose @Upgrade@ header contains @websocket@ goes
+-- to the 'WebSocketApp'; every other request goes to the 'Application'.
+runCloudflareWithWebSockets :: (Env -> IO Application) -> (Env -> IO WebSocketApp) -> IO ()
+runCloudflareWithWebSockets mkApp mkWebSocket = runWorker $ \env -> do
+  app <- mkApp env
+  wsApp <- mkWebSocket env
+  pure (serveWithWebSockets app wsApp)
+
+serveWithWebSockets :: Application -> WebSocketApp -> F.Request -> Context -> IO F.Response
+serveWithWebSockets app wsApp freq ctx
+  | isWebSocketUpgrade (F.headers freq) = do
+      req <- toWaiRequest freq ctx
+      ws <- WebSocket.accept
+      res <- WebSocket.upgrade ws
+      _ <- forkIO $ do
+        r <- try (wsApp req ws)
+        case r of
+          Right () -> closeQuietly ws 1000 "done"
+          Left (e :: SomeException) -> do
+            consoleError ("wai-handler-cloudflare: websocket: " <> T.pack (displayException e))
+            closeQuietly ws 1011 "internal error"
+      pure res
+  | otherwise = serve app freq ctx
+
+closeQuietly :: WebSocket.WebSocket -> Int -> Text -> IO ()
+closeQuietly ws code reason = void (try (WebSocket.close ws code reason) :: IO (Either SomeException ()))
+
+-- | Whether the request asks to upgrade to a WebSocket.
+isWebSocketUpgrade :: RequestHeaders -> Bool
+isWebSocketUpgrade hs =
+  any
+    (\(n, v) -> CI.foldCase n == "upgrade" && "websocket" `B.isInfixOf` BC.map toLower v)
+    hs
 
 -- | Where the request's 'Context' is stored in the WAI 'vault'.
 contextKey :: Vault.Key Context

@@ -220,6 +220,69 @@ const upstreamChecks = [
   }],
 ];
 
+// --- WebSocket checks (workerd only: Node has no WebSocketPair) -------------
+
+// Open a WebSocket, send each message as the previous one is answered, and
+// resolve with the messages received and the close code and reason.
+function wsExchange(url, messages) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    const got = [];
+    let next = 0;
+    const timeout = setTimeout(() => {
+      try {
+        ws.close();
+      } catch {}
+      reject(new Error("websocket timed out"));
+    }, 5000);
+    ws.onopen = () => ws.send(messages[0]);
+    ws.onmessage = (event) => {
+      got.push(typeof event.data === "string" ? event.data : Buffer.from(event.data));
+      next += 1;
+      if (next < messages.length) ws.send(messages[next]);
+      else ws.close();
+    };
+    ws.onclose = (event) => {
+      clearTimeout(timeout);
+      resolve({ got, code: event.code, reason: event.reason });
+    };
+    ws.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error("websocket error"));
+    };
+  });
+}
+
+const webSocketChecks = [
+  ["websocket echoes text and binary messages", async (p) => {
+    const url = workers.base.replace(/^http/, "ws") + "/ws";
+    const { got } = await wsExchange(url, ["hello", new Uint8Array([1, 2, 3])]);
+    expectEqual(
+      p,
+      "messages",
+      got.map((m) => (typeof m === "string" ? m : [...m])),
+      ["echo:hello", [1, 2, 3]],
+    );
+  }],
+  ["websocket server close carries code and reason", async (p) => {
+    const url = workers.base.replace(/^http/, "ws") + "/ws";
+    const { code, reason } = await wsExchange(url, ["bye"]);
+    expectEqual(p, "close", [code, reason], [1000, "bye"]);
+  }],
+  ["yesod app handles a websocket upgrade on /ws", async (p) => {
+    const url = yesod.base.replace(/^http/, "ws") + "/ws";
+    const { got, code } = await wsExchange(url, ["hello", "bye"]);
+    expectEqual(p, "messages", got, ["echo:hello"]);
+    expectEqual(p, "close code", code, 1000);
+  }],
+  ["yesod app still answers HTTP requests with a websocket app registered", async (p) => {
+    const res = await sendYesod("/count");
+    expectEqual(p, "status", res.status, 200);
+    await res.text();
+  }],
+];
+
 // --- session checks against test-yesod (Node covers the same in
 // test/session.test.mjs) ------------------------------------------------------
 
@@ -753,6 +816,15 @@ try {
   console.log(`wrangler dev ready at ${workers.base}, ${yesod.base} and ${vendor.base}, upstream ${upstream.url}\n`);
   for (const c of cases) report(c.name, await check(send, c));
   for (const [name, run] of upstreamChecks) {
+    const problems = [];
+    try {
+      await run(problems);
+    } catch (e) {
+      problems.push(`threw ${e?.stack ?? e}`);
+    }
+    report(name, problems);
+  }
+  for (const [name, run] of webSocketChecks) {
     const problems = [];
     try {
       await run(problems);

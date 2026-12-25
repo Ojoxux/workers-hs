@@ -89,7 +89,7 @@ environment unless `envAsEnviron: false` is passed to `makeWorker`, so
 |---|---|
 | `responseFile` | `501`, with an explanatory body — there is no filesystem. Serve static files with Workers Static Assets; for yesod-static see [yesod.md](yesod.md#static-files) |
 | `responseRaw` | `501` — requires hijacking the connection |
-| WebSocket | not attempted; would need Workers' `WebSocketPair` instead of WAI |
+| WebSocket | supported through `runCloudflareWithWebSockets`, not `responseRaw`: an upgrade request goes to a `WebSocketApp` with a Workers `WebSocket`; see [websocket.md](websocket.md) |
 | Trailers, HTTP/2 details, `Expect: 100-continue` | not represented |
 | `HEAD` | not special-cased; the runtime drops the body |
 | Yesod file uploads, gzip middleware | link, but rest on shimmed code paths; untested |

@@ -22,6 +22,7 @@ executable test-yesod
     , persistent-d1
     , text
     , time
+    , wai
     , wai-handler-cloudflare
     , yesod-cloudflare
     , yesod-core

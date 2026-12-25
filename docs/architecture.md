@@ -18,10 +18,12 @@ haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Fetch     Request / Body / Response, fetch
   Cloudflare.Workers.Env       var, lookupVar
   Cloudflare.Workers.D1        D1 database: query, execute, batch
+  Cloudflare.Workers.WebSocket accept, upgrade, receive, send, close
   Cloudflare.Workers.Context   waitUntil
         |
         v
 haskell/wai-handler-cloudflare runCloudflareWith :: (Env -> IO Application) -> IO ()
+                                runCloudflareWithWebSockets (adds a WebSocketApp)
         |
         v
 haskell/demo-wai, demo-yesod   WAI / Yesod applications

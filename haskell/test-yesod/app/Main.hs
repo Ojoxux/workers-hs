@@ -46,7 +46,9 @@ import           Database.Persist.D1            (createD1Pool, d1MigrationSql,
                                                  runD1)
 import           Database.Persist.Sql           (fromSqlKey, runSqlPool, toSqlKey)
 import           Database.Persist.TH
-import           Network.Wai.Handler.Cloudflare (runCloudflareWith)
+import qualified Cloudflare.Workers.WebSocket   as WebSocket
+import qualified Network.Wai                    as Wai
+import           Network.Wai.Handler.Cloudflare (runCloudflareWithWebSockets)
 import           Text.Read                      (readMaybe)
 import           Yesod.Cloudflare.Session
 import           Yesod.Cloudflare.Static        (assetsStatic, staticFilesTracked)
@@ -304,19 +306,36 @@ getPersistRebuildR = withDb $ \db -> do
 foreign export javascript "workerMain" main :: IO ()
 
 main :: IO ()
-main = runCloudflareWith $ \env -> do
-  kind <- Env.lookupVar env "SESSION_BACKEND"
-  backend <- case kind of
-    Just "clientsession" -> envClientSessionBackend 120 "SESSION_KEY"
-    _ -> do
-      current <- Env.var env "SESSION_KEY"
-      old <- Env.lookupVar env "SESSION_KEY_OLD"
-      minutes <- maybe 120 (read . T.unpack) <$> Env.lookupVar env "SESSION_MINUTES"
-      cloudflareSessionBackend (SessionKeys current (maybeToList old)) minutes
-  db <- either (const Nothing) Just <$> tryJust missing (D1.d1 env "DB")
-  toWaiAppPlain (App backend db assetsStatic)
+main = runCloudflareWithWebSockets
+  (\env -> do
+    kind <- Env.lookupVar env "SESSION_BACKEND"
+    backend <- case kind of
+      Just "clientsession" -> envClientSessionBackend 120 "SESSION_KEY"
+      _ -> do
+        current <- Env.var env "SESSION_KEY"
+        old <- Env.lookupVar env "SESSION_KEY_OLD"
+        minutes <- maybe 120 (read . T.unpack) <$> Env.lookupVar env "SESSION_MINUTES"
+        cloudflareSessionBackend (SessionKeys current (maybeToList old)) minutes
+    db <- either (const Nothing) Just <$> tryJust missing (D1.d1 env "DB")
+    toWaiAppPlain (App backend db assetsStatic))
+  (\_ -> pure wsApp)
   where
     -- Only a missing binding is tolerated; a DB bound to something else
     -- still fails.
     missing (Env.EnvMissing _) = Just ()
     missing _                  = Nothing
+
+    -- WebSocket connections on /ws echo; other paths are refused.
+    wsApp :: Wai.Request -> WebSocket.WebSocket -> IO ()
+    wsApp req ws
+      | Wai.pathInfo req == ["ws"] = echoWs ws
+      | otherwise = WebSocket.close ws 1008 "not found"
+
+    echoWs :: WebSocket.WebSocket -> IO ()
+    echoWs ws = do
+      m <- WebSocket.receive ws
+      case m of
+        Nothing -> pure ()
+        Just (WebSocket.TextMessage "bye") -> WebSocket.close ws 1000 "bye"
+        Just (WebSocket.TextMessage t) -> WebSocket.sendText ws ("echo:" <> t) >> echoWs ws
+        Just (WebSocket.BinaryMessage b) -> WebSocket.sendBytes ws b >> echoWs ws
