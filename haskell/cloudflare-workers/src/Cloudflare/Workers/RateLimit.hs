@@ -75,7 +75,9 @@ limitWeighted (RateLimit binding) key delta = do
 -- Imports
 -- ---------------------------------------------------------------------------
 
-foreign import javascript unsafe "typeof $1 === 'object' && $1 !== null && typeof $1.limit === 'function'"
+-- | A service binding is a Fetcher and answers any method name through RPC,
+-- so it is excluded by its tag.
+foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && typeof $1 === 'object' && $1 !== null && typeof $1.limit === 'function'"
   js_isRateLimit :: JSVal -> IO Bool
 
 foreign import javascript safe "return (await $1.limit({ key: $2 })).success;"

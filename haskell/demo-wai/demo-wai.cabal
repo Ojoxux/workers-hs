@@ -11,6 +11,7 @@ executable demo-wai
     , base
     , bytestring
     , case-insensitive
+    , cloudflare-workers
     , http-types
     , wai
     , wai-handler-cloudflare
