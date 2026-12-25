@@ -17,7 +17,9 @@ import qualified Data.CaseInsensitive           as CI
 import           Network.HTTP.Types             (status200)
 import           Network.Wai
 import           Data.Maybe                     (isJust)
-import           Network.Wai.Handler.Cloudflare (requestContext, runCloudflare)
+import qualified Cloudflare.Workers.Scheduled   as Scheduled
+import           Network.Wai.Handler.Cloudflare (requestContext,
+                                                 runCloudflareWithScheduled)
 
 -- | A wasm reactor module has no entry point of its own, so @main@ has to be
 -- exported explicitly for the JavaScript side to call it once after
@@ -84,4 +86,8 @@ describe req body =
       mconcat [BB.stringUtf8 label, BB.stringUtf8 ": ", value, BB.charUtf8 '\n']
 
 main :: IO ()
-main = runCloudflare app
+main = runCloudflareWithScheduled (\_ -> pure app) (\_ -> pure scheduled)
+  where
+    -- Cron events are accepted and do nothing in the demo.
+    scheduled :: Scheduled.Handler
+    scheduled _ _ = pure ()
