@@ -260,7 +260,9 @@ decode what raw =
 -- Imports
 -- ---------------------------------------------------------------------------
 
-foreign import javascript unsafe "typeof $1 === 'object' && $1 !== null && typeof $1.send === 'function' && typeof $1.sendBatch === 'function'"
+-- | A service binding is a Fetcher and answers any method name through RPC,
+-- so it is excluded by its tag.
+foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && typeof $1 === 'object' && $1 !== null && typeof $1.send === 'function' && typeof $1.sendBatch === 'function'"
   js_isQueue :: JSVal -> IO Bool
 
 foreign import javascript safe "await $1.send(JSON.parse($2), JSON.parse($3));"
