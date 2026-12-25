@@ -34,6 +34,7 @@ library
     Cloudflare.Workers.Internal.FFI
     Cloudflare.Workers.KV
     Cloudflare.Workers.R2
+    Cloudflare.Workers.RateLimit
   build-depends:
     , aeson
     , base             >=4.17 && <5
