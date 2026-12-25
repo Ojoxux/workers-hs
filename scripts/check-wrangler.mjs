@@ -8,7 +8,7 @@
 // http-client's Manager over fetch (GET, form POST, redirects, gzip, failures).
 // test-worker also gets the local D1 of test/wrangler.toml (binding DB), against
 // which the D1 checks run: Node has no D1, so they exist only here.
-// The Cache API checks also run only here, against test-worker.
+// The Cache API and Rate Limiting checks also run only here, against test-worker.
 //
 //   node scripts/check-wrangler.mjs
 //   SHOW_WRANGLER_LOG=1 node scripts/check-wrangler.mjs   # print the log even on success
@@ -449,6 +449,31 @@ const cacheChecks = [
   }],
 ];
 
+// --- the Rate Limiting binding (workerd only: Node has no simulation) ------
+
+const rateLimitChecks = [
+  ["rate limit allows up to the limit, then refuses", async (p) => {
+    const key = `k${Date.now()}`;
+    const results = [];
+    for (let i = 0; i < 4; i++) results.push(await (await send(`/rate/limit/RL/${key}`)).text());
+    expectEqual(p, "results", results, ["allowed", "allowed", "allowed", "limited"]);
+  }],
+  ["rate limit weighted calls consume delta units", async (p) => {
+    const key = `w${Date.now()}`;
+    const results = [];
+    // limit 3: a call is allowed while the count is below 3, so two calls of
+    // delta 2 (counts 0 and 2) pass and the third (count 4) is refused.
+    for (let i = 0; i < 3; i++) results.push(await (await send(`/rate/weighted/RL/${key}/2`)).text());
+    expectEqual(p, "results", results, ["allowed", "allowed", "limited"]);
+  }],
+  ["rate limit rejects a delta of 0", async (p) => {
+    const r = await send(`/rate/weighted/RL/${Date.now()}/0`);
+    expectEqual(p, "status", r.status, 500);
+    const body = await r.text();
+    if (!/rate-limit: .*delta must be non-zero/.test(body)) p.push(body);
+  }],
+];
+
 // --- KV against the local namespace of test/wrangler.toml (workerd only:
 // Node has no KV) -----------------------------------------------------------
 
@@ -758,6 +783,15 @@ try {
     report(name, problems);
   }
   for (const [name, run] of cacheChecks) {
+    const problems = [];
+    try {
+      await run(problems);
+    } catch (e) {
+      problems.push(`threw ${e?.stack ?? e}`);
+    }
+    report(name, problems);
+  }
+  for (const [name, run] of rateLimitChecks) {
     const problems = [];
     try {
       await run(problems);

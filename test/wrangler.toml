@@ -22,3 +22,11 @@ id = "00000000000000000000000000000000"
 [[r2_buckets]]
 binding = "R2"
 bucket_name = "workers-hs-test"
+
+# Local Rate Limiting for scripts/check-wrangler.mjs.
+[[ratelimits]]
+name = "RL"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 3
+  period = 60
