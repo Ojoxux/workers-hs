@@ -59,7 +59,7 @@ it is harmless.
 ## `waitUntil` work keeps running after the response on workerd
 
 `scripts/check-wrangler.mjs` checks this under `wrangler dev` (wrangler
-4.129.1), with the same expectations as the Node tests:
+4.177.0), with the same expectations as the Node tests:
 
 - `/wait/beacon` returns `queued`, and the upstream then receives the
   `/beacon` fetch made inside `waitUntil`.
@@ -224,6 +224,27 @@ This is worth stating plainly because earlier write-ups of Haskell on Workers
 spend most of their effort fighting a 1 MiB compressed budget — disabling GC,
 tuning RTS flags, trimming dependencies. None of that is necessary now, and it is
 what makes a 4.1 MiB Yesod build unremarkable.
+
+## Compatibility date and Wrangler
+
+Every `wrangler.toml` here sets `compatibility_date = "2026-12-17"`, the latest
+date Wrangler 4.177.0 supports, and `wrangler` is `^4.177.0`. Between the
+previous date (`2026-09-01`) and this one, the runtime changes that touch this
+project are:
+
+- `2026-11-17`: the new module registry is the default (imports and
+  `ghc_wasm_jsffi.js` work unchanged), `Request.signal` fires on client
+  disconnect, `pipeTo()` propagates errors and closure back to the source,
+  and a request's `cache` option no longer overrides the origin's
+  `Cache-Control`.
+- `2026-12-01`: WebAssembly modules are named after their module in stack
+  traces instead of by a hash, and `Temporal` is available to JavaScript.
+- `2026-12-22` (not yet reachable from Wrangler 4.177.0): `redirect: "error"`
+  in `fetch()`; enable `fetch_redirect_error` to use it before then.
+
+All of `scripts/test.sh` and `scripts/check-wrangler.mjs` pass on this date.
+Projects pinning an older date can add a flag for a feature that needs a newer
+one; each feature doc names the date or flag it needs.
 
 ## Workarounds that are no longer needed
 

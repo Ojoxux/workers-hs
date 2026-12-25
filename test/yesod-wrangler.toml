@@ -1,6 +1,6 @@
 name = "yesod-cloudflare-test"
 main = "yesod-worker.mjs"
-compatibility_date = "2026-09-01"
+compatibility_date = "2026-12-17"
 
 # A fixed test key for local dev only; any value of at least 32 bytes works.
 [vars]
