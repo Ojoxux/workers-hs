@@ -304,8 +304,8 @@ uploadId (MultipartUpload u) = textFromJS <$> js_uploadId u
 
 -- | Upload one part (part numbers start at 1). A streamed body needs its
 -- length as the last argument (or a 'FixedLengthStream' of that size is
--- built, as for 'put'); bytes do not. Parts other than the last must be at
--- least 5 MiB.
+-- built, as for 'put'); bytes do not. Every part except the last must be the
+-- same size, at least 5 MiB, and the last no larger than the others.
 uploadPart :: MultipartUpload -> Int -> Body -> Maybe Int64 -> IO UploadedPart
 uploadPart (MultipartUpload u) n body size = do
   v <- bodyToJS body
@@ -314,7 +314,8 @@ uploadPart (MultipartUpload u) n body size = do
       (A.eitherDecodeStrict (TE.encodeUtf8 (textFromJS raw)))
 
 -- | Finish the upload with the uploaded parts, in part-number order, and
--- return the assembled object. R2 refuses an incomplete or out-of-order list.
+-- return the assembled object. Pass every part: R2 does not reject a list
+-- that omits one, and the omitted bytes are simply left out of the object.
 completeMultipartUpload :: MultipartUpload -> [UploadedPart] -> IO R2Object
 completeMultipartUpload (MultipartUpload u) parts = do
   let payload = A.toJSON [object ["partNumber" .= n, "etag" .= e] | UploadedPart n e <- parts]
