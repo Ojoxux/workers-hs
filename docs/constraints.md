@@ -59,7 +59,7 @@ it is harmless.
 ## `waitUntil` work keeps running after the response on workerd
 
 `scripts/check-wrangler.mjs` checks this under `wrangler dev` (wrangler
-4.129.1), with the same expectations as the Node tests:
+4.177.0), with the same expectations as the Node tests:
 
 - `/wait/beacon` returns `queued`, and the upstream then receives the
   `/beacon` fetch made inside `waitUntil`.
@@ -72,8 +72,9 @@ it is harmless.
 
 Outbound `fetch` from the wasm module to an upstream on `127.0.0.1` works
 under `wrangler dev` with no extra configuration, and every check that passes
-under Node also passes there. No behaviour difference between Node and workerd
-has been found.
+under Node also passes there. The one difference found is `redirect: "error"`
+in `fetch()`: workerd rejected it before compatibility date `2026-12-22` while
+Node's `fetch` accepted it (see below).
 
 ## Two `wrangler dev` instances collide unless separated
 
@@ -225,6 +226,30 @@ spend most of their effort fighting a 1 MiB compressed budget — disabling GC,
 tuning RTS flags, trimming dependencies. None of that is necessary now, and it is
 what makes a 4.1 MiB Yesod build unremarkable.
 
+## Compatibility date and Wrangler
+
+Every `wrangler.toml` here sets `compatibility_date = "2026-12-25"`, the current
+date, and `wrangler` is `^4.177.0`. Wrangler 4.177.0's bundled default date is
+`2026-12-17`, but it accepts any date that is not in the future. It requires
+Node.js 22.19.0 or later (the Nix dev shell's Node meets this). Between the
+previous date (`2026-09-01`) and this one, the runtime changes that touch this
+project are:
+
+- `2026-11-17`: the new module registry is the default (imports and
+  `ghc_wasm_jsffi.js` work unchanged), `Request.signal` fires on client
+  disconnect, `pipeTo()` propagates errors and closure back to the source for
+  JavaScript-backed destination writables (not native ones such as the
+  `FixedLengthStream` R2 uploads use), and a request's `cache` option no
+  longer overrides the origin's `Cache-Control`.
+- `2026-12-01`: WebAssembly modules are named after their module in stack
+  traces instead of by a hash, and `Temporal` is available to JavaScript.
+- `2026-12-22`: `redirect: "error"` in `fetch()` is supported by default;
+  earlier dates need `fetch_redirect_error`.
+
+All of `scripts/test.sh` and `scripts/check-wrangler.mjs` pass on this date.
+Projects pinning an older date can add a flag for a feature that needs a newer
+one.
+
 ## Workarounds that are no longer needed
 
 Older write-ups patch the generated `ghc_wasm_jsffi.js` because the Workers
@@ -236,14 +261,14 @@ Likewise, `@cloudflare/workers-wasi` is not used. It is unmaintained and lacks
 `initialize()`, which forces a dummy `_start` workaround. A hand-written shim of
 21 functions is smaller and more predictable.
 
-## `redirect: "error"` needs a compatibility flag before 2026-12-22
+## `redirect: "error"` and the compatibility date
 
-Cloudflare added `redirect: "error"` to `fetch()` on 2026-11-28; it becomes the
-default for compatibility dates from `2026-12-22`. With Wrangler 4.177.0's
-latest date (`2026-12-17`) it must be enabled with
-`compatibility_flags = ["fetch_redirect_error"]`, which every `wrangler.toml`
-here sets. Without it, constructing a `Request` with `redirect: "error"` throws
-`TypeError: Invalid redirect value. Use "follow" or "manual".` — so
-`Cloudflare.Workers.Fetch`'s `Redirect = Error` only works with the flag or a
-date on or after `2026-12-22`. Projects on an older date can add the flag;
-once on `2026-12-22` or later it can be removed.
+Cloudflare added `redirect: "error"` to `fetch()` on 2026-11-28; it is on by
+default from compatibility date `2026-12-22`. The configs here use
+`2026-12-25`, so `Cloudflare.Workers.Fetch`'s `Redirect = Error` works without
+a flag. On an earlier date, workerd rejects the option with `TypeError:
+Invalid redirect value. Use "follow" or "manual". To use "error", enable the
+fetch_redirect_error compatibility flag.` — add
+`compatibility_flags = ["fetch_redirect_error"]` to use it there. Node's
+`fetch` accepts `redirect: "error"` regardless of the date, which is why the
+workerd check in `scripts/check-wrangler.mjs` is the one that guards this.

@@ -1,7 +1,6 @@
 name = "cloudflare-workers-test"
 main = "worker.mjs"
-compatibility_date = "2026-09-01"
-compatibility_flags = ["fetch_redirect_error"]
+compatibility_date = "2026-12-25"
 
 # Must match `env` in test/cases.mjs.
 [vars]
