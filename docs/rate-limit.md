@@ -48,9 +48,11 @@ allowedSearch env user = do
 | `limit limiter key` | Counts one unit against `key`; `True` while the key is under its limit. |
 | `limitWeighted limiter key delta` | Counts `delta` units against `key`; `True` while the key is under its limit. |
 
-The key is any `Text`: a user id, an IP address, a path, or a combination. A
-call is allowed while the count is below the limit even if `delta` takes it
-past it, so a `limit` of 3 lets two calls of `delta` 2 through and refuses the
+The key is any `Text`: a user id, a path, or a combination. Cloudflare
+recommends against keying on an IP address alone, because many users can share
+one (mobile networks, privacy proxies) and would be refused together. A call
+is allowed while the count is below the limit even if `delta` takes it past
+it, so a `limit` of 3 lets two calls of `delta` 2 through and refuses the
 third. `delta` must be positive; `0` or less throws `RateLimitException`.
 
 ## Guarantees and limits
