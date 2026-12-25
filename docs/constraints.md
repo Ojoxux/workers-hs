@@ -227,11 +227,12 @@ what makes a 4.1 MiB Yesod build unremarkable.
 
 ## Compatibility date and Wrangler
 
-Every `wrangler.toml` here sets `compatibility_date = "2026-12-17"`, the latest
-date Wrangler 4.177.0 supports, and `wrangler` is `^4.177.0`. Wrangler 4.177.0
-requires Node.js 22.19.0 or later (the Nix dev shell's Node meets this). Between
-the previous date (`2026-09-01`) and this one, the runtime changes that touch
-this project are:
+Every `wrangler.toml` here sets `compatibility_date = "2026-12-25"`, the current
+date, and `wrangler` is `^4.177.0`. Wrangler 4.177.0's bundled default date is
+`2026-12-17`, but it accepts any date that is not in the future. It requires
+Node.js 22.19.0 or later (the Nix dev shell's Node meets this). Between the
+previous date (`2026-09-01`) and this one, the runtime changes that touch this
+project are:
 
 - `2026-11-17`: the new module registry is the default (imports and
   `ghc_wasm_jsffi.js` work unchanged), `Request.signal` fires on client
@@ -241,12 +242,12 @@ this project are:
   longer overrides the origin's `Cache-Control`.
 - `2026-12-01`: WebAssembly modules are named after their module in stack
   traces instead of by a hash, and `Temporal` is available to JavaScript.
-- `2026-12-22` (not yet reachable from Wrangler 4.177.0): `redirect: "error"`
-  in `fetch()`; enable `fetch_redirect_error` to use it before then.
+- `2026-12-22`: `redirect: "error"` in `fetch()` is supported by default;
+  earlier dates need `fetch_redirect_error`.
 
 All of `scripts/test.sh` and `scripts/check-wrangler.mjs` pass on this date.
 Projects pinning an older date can add a flag for a feature that needs a newer
-one; each feature doc names the date or flag it needs.
+one.
 
 ## Workarounds that are no longer needed
 
