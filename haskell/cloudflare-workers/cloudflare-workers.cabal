@@ -21,9 +21,10 @@ library
   hs-source-dirs:   src
   exposed-modules:
     Cloudflare.Workers.AI
+    Cloudflare.Workers.Cache
+    Cloudflare.Workers.Caching
     Cloudflare.Workers.Context
     Cloudflare.Workers.Crypto
-    Cloudflare.Workers.Cache
     Cloudflare.Workers.D1
     Cloudflare.Workers.Entry
     Cloudflare.Workers.Env

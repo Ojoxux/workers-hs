@@ -8,6 +8,7 @@ module Main (main) where
 import qualified Cloudflare.Workers.AI      as AI
 import           Cloudflare.Workers.Context (Context, waitUntil)
 import qualified Cloudflare.Workers.Cache   as Cache
+import qualified Cloudflare.Workers.Caching as Caching
 import qualified Cloudflare.Workers.Crypto  as Crypto
 import qualified Cloudflare.Workers.D1      as D1
 import           Cloudflare.Workers.Entry   (runWorker)
@@ -122,6 +123,19 @@ route env req ctx =
     ["cache", "short", "get", k] -> do
       c <- Cache.defaultCache
       ok . maybe "miss" (const "hit") <$> Cache.match c (cacheKey k)
+    -- tags, prefixes (comma separated) and all (1 or 0) as hex query params.
+    ["caching", action]
+      | Just [tags, prefixes, allFlag] <- params req ["tags", "prefixes", "all"] -> do
+          let split s = if T.null s then [] else T.splitOn "," s
+              opts = Caching.defaultPurgeOptions
+                { Caching.purgeTags = split (TE.decodeUtf8 tags)
+                , Caching.purgePathPrefixes = split (TE.decodeUtf8 prefixes)
+                , Caching.purgeEverything = allFlag == "1"
+                }
+              run = if action == "invalidate" then Caching.invalidate else Caching.purge
+          r <- run ctx opts
+          let errors = map (\e -> T.pack (show (Caching.purgeErrorCode e)) <> "=" <> Caching.purgeErrorMessage e) (Caching.purgeErrors r)
+          pure . ok $ T.intercalate " " (T.pack (show (Caching.purgeSuccess r)) : errors)
     ["status", code]
       | Just n <- readMaybe (T.unpack code) -> pure (F.response n [] (F.bodyText "x"))
     ["body", "echo"] -> F.response 200 [] . F.bodyBytes <$> F.bytes (F.body req)

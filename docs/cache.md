@@ -3,7 +3,8 @@
 `Cloudflare.Workers.Cache` (`haskell/cloudflare-workers`) is a typed binding for
 the [Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/):
 store responses and serve them again without redoing the work. Keys are
-`Cloudflare.Workers.Fetch` requests and values are its responses.
+`Cloudflare.Workers.Fetch` requests and values are its responses. (For Workers
+Cache, the edge cache in front of the Worker, see [workers-cache.md](workers-cache.md).)
 
 ## Usage
 
