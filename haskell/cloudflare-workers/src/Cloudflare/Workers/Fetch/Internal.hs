@@ -284,23 +284,20 @@ instance Exception FetchException where
 -- received request can be forwarded with a replaced body. A forwarded
 -- JavaScript body keeps its headers as they are.
 fetch :: Request -> IO Response
-fetch req = do
-  hs <- headerPairs (outgoingHeaders (body req) (headers req))
-  b <- bodyToJS (body req)
-  requestInit <- js_mkInit (bytesToJS (method req)) hs b (redirectToJS (redirect req))
-  result <- try (awaitJS (js_fetch (textToJS (url req)) requestInit))
-  case result of
-    Left err -> throwIO (FetchException (url req) err)
-    Right v  -> fromJSResponse v
+fetch = fetchWith js_fetch
 
 -- | Send a request through a Fetcher object (a service binding) instead of
 -- the global @fetch@. Used by "Cloudflare.Workers.Service".
 fetchVia :: JSVal -> Request -> IO Response
-fetchVia fetcher req = do
+fetchVia fetcher = fetchWith (js_fetchVia fetcher)
+
+-- | Build the init and send through whichever function does the sending.
+fetchWith :: (JSString -> JSVal -> IO JSVal) -> Request -> IO Response
+fetchWith send req = do
   hs <- headerPairs (outgoingHeaders (body req) (headers req))
   b <- bodyToJS (body req)
   requestInit <- js_mkInit (bytesToJS (method req)) hs b (redirectToJS (redirect req))
-  result <- try (awaitJS (js_fetchVia fetcher (textToJS (url req)) requestInit))
+  result <- try (awaitJS (send (textToJS (url req)) requestInit))
   case result of
     Left err -> throwIO (FetchException (url req) err)
     Right v  -> fromJSResponse v

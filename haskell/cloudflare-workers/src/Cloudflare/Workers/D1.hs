@@ -222,7 +222,9 @@ dropRepeatedCause m = fromMaybe m $ do
 
 -- -- Imports. unsafe ones cannot throw; safe ones go through d1Call. --------
 
-foreign import javascript unsafe "typeof $1?.prepare === 'function' && typeof $1?.batch === 'function'"
+-- | A service binding is a Fetcher and answers any method name through RPC,
+-- so it is excluded by its tag.
+foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && typeof $1?.prepare === 'function' && typeof $1?.batch === 'function'"
   js_isD1 :: JSVal -> IO Bool
 
 foreign import javascript unsafe "[]"

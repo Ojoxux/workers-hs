@@ -41,6 +41,11 @@ The request is built like any outgoing `F.Request`: headers, body, method and
 redirect mode all apply. The URL's host is not used for routing (service
 bindings have no host), but its path and query are.
 
+With the default `Follow`, a redirect from the bound Worker is sent through the
+binding again, even to another host, so it reaches the bound Worker rather than
+the internet. Use `F.Manual` when passing such responses through, and follow
+them yourself.
+
 ## Local development and testing
 
 `wrangler dev` resolves service bindings between Workers it runs together.
