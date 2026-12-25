@@ -13,13 +13,15 @@ import qualified Cloudflare.Workers.Cache   as Cache
 import qualified Cloudflare.Workers.Caching as Caching
 import qualified Cloudflare.Workers.Crypto  as Crypto
 import qualified Cloudflare.Workers.D1      as D1
-import           Cloudflare.Workers.Entry   (runWorker)
+import           Cloudflare.Workers.Entry   (Handlers (..), runWorkerWith)
+import qualified Cloudflare.Workers.Queue   as Queue
 import           Cloudflare.Workers.Env     (Env)
 import qualified Cloudflare.Workers.Env     as Env
 import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.KV      as KV
 import qualified Cloudflare.Workers.R2      as R2
 import qualified Cloudflare.Workers.RateLimit as RateLimit
+import qualified Cloudflare.Workers.Scheduled as Scheduled
 import qualified Cloudflare.Workers.Service as Service
 import           Control.Concurrent         (threadDelay)
 import           Control.Exception          (SomeException, displayException,
@@ -27,15 +29,17 @@ import           Control.Exception          (SomeException, displayException,
 import           Control.Monad              (forM_, join, replicateM_, void)
 import           Data.Bits                  (shiftL, shiftR, (.&.), (.|.))
 import qualified Data.Aeson                 as A
+import qualified Data.Aeson.KeyMap          as KM
 import qualified Data.ByteString            as B
 import qualified Data.ByteString.Builder    as BB
 import qualified Data.ByteString.Char8      as BC
+import qualified Data.ByteString.Lazy       as BL
 import           Data.CaseInsensitive       (original)
 import           Data.Char                  (ord)
 import           Data.Int                   (Int64)
 import qualified Data.Map.Strict            as Map
-import           Data.IORef                 (IORef, newIORef, readIORef,
-                                             writeIORef)
+import           Data.IORef                 (IORef, modifyIORef', newIORef,
+                                             readIORef, writeIORef)
 import           Data.Text                  (Text)
 import qualified Data.Text                  as T
 import qualified Data.Text.Encoding         as TE
@@ -48,7 +52,55 @@ import           Text.Read                  (readMaybe)
 foreign export javascript "workerMain" main :: IO ()
 
 main :: IO ()
-main = runWorker $ \env -> pure (route env)
+main = runWorkerWith $ \env ->
+  pure
+    Handlers
+      { fetchHandler = Just (route env)
+      , scheduledHandler = Just (scheduled env)
+      , queueHandler = Just (onQueue env)
+      }
+
+scheduled :: Env -> Scheduled.Handler
+scheduled _ controller ctx = do
+  c <- Scheduled.cron controller
+  t <- Scheduled.scheduledTime controller
+  if c == "fail"
+    then fail "scheduled boom"
+    else do
+      Scheduled.noRetry controller
+      waitUntil ctx (pure ())
+      writeIORef scheduledState (Just (c, t))
+
+onQueue :: Env -> Queue.Handler
+onQueue _ batch ctx = do
+  q <- Queue.batchQueue batch
+  msgs <- Queue.batchMessages batch
+  waitUntil ctx (pure ())
+  forM_ msgs $ \m -> do
+    i <- Queue.messageId m
+    t <- Queue.messageTimestamp m
+    a <- Queue.messageAttempts m
+    b <- Queue.messageBody m :: IO A.Value
+    let body = TE.decodeUtf8 (BL.toStrict (A.encode b))
+        rec =
+          q
+            <> " "
+            <> i
+            <> " attempts="
+            <> T.pack (show a)
+            <> " ts="
+            <> T.pack (show t)
+            <> " body="
+            <> body
+    modifyIORef' queueReceived (rec :)
+    case b of
+      A.Object o -> case KM.lookup "action" o of
+        Just (A.String "retry") -> Queue.retryDelay m 5
+        Just (A.String "retry-all") -> Queue.retryAllDelay batch 5
+        Just (A.String "ack-all") -> Queue.ackAll batch
+        Just (A.String "fail") -> fail "queue boom"
+        _ -> Queue.ack m
+      _ -> Queue.ack m
 
 route :: Env -> F.Request -> Context -> IO F.Response
 route env req ctx =
@@ -100,6 +152,34 @@ route env req ctx =
       binding <- AI.ai env name
       output <- AI.run binding model (input :: A.Value)
       pure (ok (TE.decodeUtf8 (B.toStrict (A.encode (output :: A.Value)))))
+    ["ai", "run-with", name]
+      | Just [gw, key, ttl, skip, tags] <- params req ["gateway", "key", "ttl", "skip", "tags"] -> do
+          (model, input) <- F.bytes (F.body req) >>= either fail pure . A.eitherDecodeStrict
+          binding <- AI.ai env name
+          let str = TE.decodeUtf8
+              opt t = if T.null t then Nothing else Just t
+              gateway =
+                (AI.defaultGatewayOptions (str gw))
+                  { AI.gatewayCacheKey = opt (str key)
+                  , AI.gatewayCacheTtl = opt (str ttl) >>= readMaybe . T.unpack
+                  , AI.gatewaySkipCache = skip == "1"
+                  }
+              opts =
+                AI.defaultRunOptions
+                  { AI.runGateway = if T.null (str gw) then Nothing else Just gateway
+                  , AI.runTags = maybe [] (T.splitOn ",") (opt (str tags))
+                  }
+          output <- AI.runWith binding model opts (input :: A.Value)
+          pure (ok (TE.decodeUtf8 (B.toStrict (A.encode (output :: A.Value)))))
+    ["ai", "stream", name] -> do
+      (model, input) <- F.bytes (F.body req) >>= either fail pure . A.eitherDecodeStrict
+      binding <- AI.ai env name
+      body <- AI.runStream binding model (input :: A.Value)
+      next <- F.bodyReader body
+      let go acc = do
+            c <- next
+            if B.null c then pure acc else go (acc <> c)
+      ok . TE.decodeUtf8 <$> go B.empty
     ["ai", "typed"] -> do
       binding <- AI.ai env "AI"
       output <- AI.run binding "@cf/test/model" (A.object [])
@@ -226,6 +306,31 @@ route env req ctx =
       pure (ok "armed")
     ["abort", "state"] -> ok . T.pack . show <$> readIORef abortFired
     ["abort", "aborted"] -> ok . T.pack . show <$> Context.aborted ctx
+    ["scheduled", "state"] ->
+      ok . maybe "none" (\(c, t) -> c <> " " <> T.pack (show t)) <$> readIORef scheduledState
+    ["queue", "send", k] -> do
+      q <- Queue.queue env "QUEUE"
+      Queue.send q (A.object ["kind" A..= k])
+      pure (ok "sent")
+    ["queue", "send-delay", secs]
+      | Just n <- readMaybe (T.unpack secs) -> do
+          q <- Queue.queue env "QUEUE"
+          Queue.sendWith q Queue.defaultSendOptions {Queue.sendDelaySeconds = Just n} (A.object ["kind" A..= ("delayed" :: Text)])
+          pure (ok "sent")
+    ["queue", "batch"] -> do
+      q <- Queue.queue env "QUEUE"
+      Queue.sendBatch
+        q
+        [ Queue.BatchMessage (A.object ["kind" A..= ("b1" :: Text)]) Nothing
+        , Queue.BatchMessage (A.object ["kind" A..= ("b2" :: Text)]) (Just 0)
+        ]
+      pure (ok "sent")
+    ["queue", "metrics"] -> do
+      q <- Queue.queue env "QUEUE"
+      m <- Queue.metrics q
+      pure (ok (T.pack (show (Queue.backlogCount m, Queue.backlogBytes m, Queue.oldestMessageTimestamp m))))
+    ["queue", "received"] -> ok . T.unlines . reverse <$> readIORef queueReceived
+    ["queue", "reset"] -> writeIORef queueReceived [] >> pure (ok "reset")
     -- A streamed response that keeps running, to abort from the client.
     ["abort", "stream"] -> do
       Context.onAbort ctx (writeIORef abortFired True)
@@ -380,6 +485,29 @@ route env req ctx =
             [[v]] -> renderD1 v
             other -> T.pack (show other)
       pure (ok ("batch=" <> either (const "failed") (const "succeeded") outcome <> " count=" <> n))
+    ["d1", "session"] -> do
+      db <- D1.d1 env "DB"
+      exec db "CREATE TABLE IF NOT EXISTS sess (k TEXT, v TEXT)" []
+      exec db "DELETE FROM sess" []
+      s <- D1.withSession db D1.FirstPrimary
+      before <- D1.getBookmark s
+      _ <- D1.sessionExecute s (D1.Statement "INSERT INTO sess VALUES (?, ?)" [D1.D1Text "a", D1.D1Text "1"])
+      _ <-
+        D1.sessionBatch
+          s
+          [ D1.Statement "INSERT INTO sess VALUES (?, ?)" [D1.D1Text "b", D1.D1Text "2"]
+          , D1.Statement "UPDATE sess SET v = '3' WHERE k = 'a'" []
+          ]
+      rows <- D1.sessionQuery s (D1.Statement "SELECT k, v FROM sess ORDER BY k" [])
+      bookmark <- D1.getBookmark s
+      resumed <- maybe (fail "session has no bookmark") (D1.withSessionBookmark db) bookmark
+      rows2 <- D1.sessionQuery resumed (D1.Statement "SELECT COUNT(*) FROM sess" [])
+      pure . ok . T.intercalate " | " $
+        [ "before=" <> maybe "none" (const "some") before
+        , "rows=" <> T.replace "\n" ";" (renderRows rows)
+        , "bookmark=" <> maybe "none" (const "some") bookmark
+        , "resumed=" <> T.replace "\n" ";" (renderRows rows2)
+        ]
     ["d1", "syntax"] -> do
       db <- D1.d1 env "DB"
       _ <- D1.query db (D1.Statement "SELEC 1" [])
@@ -582,6 +710,14 @@ endlessWrites = unsafePerformIO (newIORef 0)
 abortFired :: IORef Bool
 abortFired = unsafePerformIO (newIORef False)
 {-# NOINLINE abortFired #-}
+
+queueReceived :: IORef [Text]
+queueReceived = unsafePerformIO (newIORef [])
+{-# NOINLINE queueReceived #-}
+
+scheduledState :: IORef (Maybe (Text, UTCTime))
+scheduledState = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE scheduledState #-}
 
 ok :: Text -> F.Response
 ok = F.response 200 [("content-type", "text/plain; charset=utf-8")] . F.bodyText

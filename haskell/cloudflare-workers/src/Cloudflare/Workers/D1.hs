@@ -41,6 +41,15 @@ module Cloudflare.Workers.D1
   , execute
   , batch
   , D1Exception (..)
+    -- * Sessions
+  , D1Session
+  , SessionConstraint (..)
+  , withSession
+  , withSessionBookmark
+  , getBookmark
+  , sessionQuery
+  , sessionExecute
+  , sessionBatch
   ) where
 
 import           Control.Exception               (Exception (..), throwIO, try)
@@ -117,7 +126,20 @@ d1 env name =
 
 -- | Rows of a statement (@.raw({ columnNames: true })@).
 query :: D1Database -> Statement -> IO D1Rows
-query (D1Database db) (Statement q ps) = do
+query (D1Database db) = queryWith db
+
+-- | Run a statement for its effect (@.run()@).
+execute :: D1Database -> Statement -> IO D1RunResult
+execute (D1Database db) = executeWith db
+
+-- | Run statements as one atomic batch (@db.batch()@): if any fails, none
+-- takes effect. An empty list runs nothing (D1 itself rejects an empty
+-- batch).
+batch :: D1Database -> [Statement] -> IO [D1RunResult]
+batch (D1Database db) = batchWith db
+
+queryWith :: JSVal -> Statement -> IO D1Rows
+queryWith db (Statement q ps) = do
   params <- paramsToJS ps
   raw <- d1Call (js_query db (textToJS q) params)
   n <- js_length raw
@@ -133,23 +155,78 @@ query (D1Database db) (Statement q ps) = do
         forM [0 .. width - 1] (js_index row >=> decodeCell)
       pure (D1Rows cols rs)
 
--- | Run a statement for its effect (@.run()@).
-execute :: D1Database -> Statement -> IO D1RunResult
-execute (D1Database db) (Statement q ps) = do
+executeWith :: JSVal -> Statement -> IO D1RunResult
+executeWith db (Statement q ps) = do
   params <- paramsToJS ps
   runResult =<< d1Call (js_execute db (textToJS q) params)
 
--- | Run statements as one atomic batch (@db.batch()@): if any fails, none
--- takes effect. An empty list runs nothing (D1 itself rejects an empty
--- batch).
-batch :: D1Database -> [Statement] -> IO [D1RunResult]
-batch _ [] = pure []
-batch (D1Database db) stmts = do
+batchWith :: JSVal -> [Statement] -> IO [D1RunResult]
+batchWith _ [] = pure []
+batchWith db stmts = do
   arr <- js_newArray
   forM_ stmts $ \(Statement q ps) -> paramsToJS ps >>= js_pushPair arr (textToJS q)
   results <- d1Call (js_batch db arr)
   n <- js_length results
   forM [0 .. n - 1] (js_index results >=> runResult)
+
+-- ---------------------------------------------------------------------------
+-- Sessions
+-- ---------------------------------------------------------------------------
+
+-- | A D1 Session: queries on it see each other's writes, and its bookmark can
+-- resume the session in a later invocation.
+newtype D1Session = D1Session JSVal
+
+-- | Where a new session's first query may run.
+data SessionConstraint
+  = FirstPrimary
+    -- ^ On the primary, so the session starts with the freshest data.
+  | FirstUnconstrained
+    -- ^ Anywhere; the session's bookmark makes later reads consistent.
+  deriving (Eq, Show)
+
+-- | Start a session: its first query runs at the constraint, and later ones
+-- go to a replica consistent with the bookmark it produces.
+withSession :: D1Database -> SessionConstraint -> IO D1Session
+withSession (D1Database db) constraint = do
+  v <- d1Call (js_withSession db (textToJS (constraintToJS constraint)))
+  pure (D1Session v)
+
+-- | Resume a session from a bookmark returned by 'getBookmark' (in this or an
+-- earlier invocation). A blank bookmark throws 'D1Exception': workerd would
+-- otherwise treat it as 'FirstUnconstrained' and silently drop the
+-- consistency guarantee.
+withSessionBookmark :: D1Database -> Text -> IO D1Session
+withSessionBookmark (D1Database db) bookmark
+  | T.null (T.strip bookmark) = throwIO (D1Exception "bookmark is empty")
+  | otherwise = do
+      v <- d1Call (js_withSession db (textToJS bookmark))
+      pure (D1Session v)
+
+constraintToJS :: SessionConstraint -> Text
+constraintToJS FirstPrimary = "first-primary"
+constraintToJS FirstUnconstrained = "first-unconstrained"
+
+-- | The latest bookmark across the session's queries. A session started with
+-- 'withSession' has 'Nothing' before its first query; a session resumed with
+-- 'withSessionBookmark' has the bookmark it was given straight away.
+getBookmark :: D1Session -> IO (Maybe Text)
+getBookmark (D1Session s) = do
+  v <- js_bookmark s
+  absent <- js_isNull v
+  if absent then pure Nothing else Just . textFromJS <$> js_asString v
+
+-- | 'query' on a session.
+sessionQuery :: D1Session -> Statement -> IO D1Rows
+sessionQuery (D1Session s) = queryWith s
+
+-- | 'execute' on a session.
+sessionExecute :: D1Session -> Statement -> IO D1RunResult
+sessionExecute (D1Session s) = executeWith s
+
+-- | 'batch' on a session.
+sessionBatch :: D1Session -> [Statement] -> IO [D1RunResult]
+sessionBatch (D1Session s) = batchWith s
 
 -- | Reads a result's meta (from 'js_execute' and 'js_batch') as
 -- @[changes, rowId, safe]@ via 'js_runFields'; @safe@ is
@@ -226,6 +303,18 @@ dropRepeatedCause m = fromMaybe m $ do
 -- so it is excluded by its tag.
 foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[object Fetcher]' && typeof $1?.prepare === 'function' && typeof $1?.batch === 'function'"
   js_isD1 :: JSVal -> IO Bool
+
+foreign import javascript safe "return $1.withSession($2);"
+  js_withSession :: JSVal -> JSString -> IO JSVal
+
+foreign import javascript unsafe "$1.getBookmark()"
+  js_bookmark :: JSVal -> IO JSVal
+
+foreign import javascript unsafe "$1 === null || $1 === undefined"
+  js_isNull :: JSVal -> IO Bool
+
+foreign import javascript unsafe "String($1)"
+  js_asString :: JSVal -> IO JSString
 
 foreign import javascript unsafe "[]"
   js_newArray :: IO JSVal

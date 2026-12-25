@@ -24,7 +24,7 @@ test("run passes the model and the input, and returns the output", async () => {
   const res = await call("/ai/run/AI", async (...args) => (calls.push(args), output), input);
   assert.equal(res.status, 200);
   assert.deepEqual(JSON.parse(res.text), output);
-  assert.deepEqual(calls, [["@cf/test/model", input]]);
+  assert.deepEqual(calls, [["@cf/test/model", input, {}]]);
 });
 
 test("run decodes the output to the requested type", async () => {
@@ -60,4 +60,44 @@ test("a missing binding and one that is not Workers AI are told apart", async ()
   const run = async () => ({});
   assert.match((await call("/ai/run/NOPE", run)).text, /env: NOPE is not set/);
   assert.match((await call("/ai/run/GREETING", run)).text, /ai: binding GREETING is not Workers AI/);
+});
+
+test("runWith passes AI Gateway options and tags as the third argument", async () => {
+  const calls = [];
+  const run = async (...args) => (calls.push(args), { ok: true });
+  const hex = (s) => Buffer.from(s).toString("hex");
+  const query = (o) =>
+    `gateway=${hex(o.gateway ?? "")}&key=${hex(o.key ?? "")}&ttl=${hex(o.ttl ?? "")}&skip=${hex(o.skip ? "1" : "0")}&tags=${hex(o.tags ?? "")}`;
+  const path = `/ai/run-with/AI?${query({ gateway: "my-gw", key: "k1", ttl: "60", skip: true, tags: "a,b" })}`;
+  const res = await call(path, run, { prompt: "hi" });
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, [
+    [
+      "@cf/test/model",
+      { prompt: "hi" },
+      { gateway: { id: "my-gw", cacheKey: "k1", cacheTtl: 60, skipCache: true }, tags: ["a", "b"] },
+    ],
+  ]);
+  await call(`/ai/run-with/AI?${query({})}`, run, {});
+  assert.deepEqual(calls.pop()[2], {});
+});
+
+test("runStream returns the streamed output and reads it chunk by chunk", async () => {
+  const encoder = new TextEncoder();
+  const stream = () =>
+    new ReadableStream({
+      start(c) {
+        c.enqueue(encoder.encode('data: {"response":"hi"}\n\n'));
+        c.enqueue(encoder.encode("data: [DONE]\n\n"));
+        c.close();
+      },
+    });
+  const res = await call("/ai/stream/AI", async () => stream(), { stream: true });
+  assert.deepEqual(res, { status: 200, text: 'data: {"response":"hi"}\n\ndata: [DONE]\n\n' });
+});
+
+test("runStream refuses an output that is not a stream", async () => {
+  const { status, text } = await call("/ai/stream/AI", async () => ({ response: "hi" }), { stream: true });
+  assert.equal(status, 500);
+  assert.match(text, /ai: the output is not a stream/);
 });
