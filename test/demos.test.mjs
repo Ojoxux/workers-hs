@@ -100,6 +100,19 @@ test("demo-wai: the ExecutionContext is in the vault", async () => {
   assert.deepEqual(await send(wai, "/ctx"), { status: 200, text: "context: yes" });
 });
 
+test("demo-wai: a scheduled event is accepted", async () => {
+  const controller = { cron: "*/5 * * * *", scheduledTime: 1700000000000, noRetry() {} };
+  await wai.scheduled(controller, {}, fakeCtx().ctx);
+});
+
+test("a Worker without a scheduled handler fails the event", async () => {
+  const controller = { cron: "*/5 * * * *", scheduledTime: 1700000000000, noRetry() {} };
+  await assert.rejects(
+    () => yesod.scheduled(controller, {}, fakeCtx().ctx),
+    /no scheduled handler registered/,
+  );
+});
+
 test("demo-yesod: routes, templates and 404", async () => {
   const home = await send(yesod, "/");
   assert.equal(home.status, 200);
