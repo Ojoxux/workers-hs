@@ -65,7 +65,9 @@ and runs 21 D1 checks against it (see [d1.md](d1.md)). D1 runs only under
 the same reason, the 3 Cache API checks (see [cache.md](cache.md)), the 3 Rate
 Limiting checks (see [rate-limit.md](rate-limit.md)), the KV check and the R2
 check (see [kv.md](kv.md) and [r2.md](r2.md), against a local namespace and
-bucket) run only here.
+bucket) run only here. The test-worker instance also starts with
+`--test-scheduled`, and 2 scheduled-handler checks (see
+[scheduled.md](scheduled.md)) call `/__scheduled`.
 Five streaming checks (see [streaming.md](streaming.md)) repeat Node's under
 workerd: three against this instance and two against the Yesod one.
 

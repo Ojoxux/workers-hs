@@ -30,3 +30,7 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 3
   period = 60
+
+# Cron trigger for the scheduled-handler check in scripts/check-wrangler.mjs.
+[triggers]
+crons = ["*/5 * * * *"]

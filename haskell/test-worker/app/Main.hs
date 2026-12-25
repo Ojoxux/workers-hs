@@ -13,13 +13,14 @@ import qualified Cloudflare.Workers.Cache   as Cache
 import qualified Cloudflare.Workers.Caching as Caching
 import qualified Cloudflare.Workers.Crypto  as Crypto
 import qualified Cloudflare.Workers.D1      as D1
-import           Cloudflare.Workers.Entry   (runWorker)
+import           Cloudflare.Workers.Entry   (Handlers (..), runWorkerWith)
 import           Cloudflare.Workers.Env     (Env)
 import qualified Cloudflare.Workers.Env     as Env
 import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.KV      as KV
 import qualified Cloudflare.Workers.R2      as R2
 import qualified Cloudflare.Workers.RateLimit as RateLimit
+import qualified Cloudflare.Workers.Scheduled as Scheduled
 import           Control.Concurrent         (threadDelay)
 import           Control.Exception          (SomeException, displayException,
                                              try)
@@ -47,7 +48,23 @@ import           Text.Read                  (readMaybe)
 foreign export javascript "workerMain" main :: IO ()
 
 main :: IO ()
-main = runWorker $ \env -> pure (route env)
+main = runWorkerWith $ \env ->
+  pure
+    Handlers
+      { fetchHandler = Just (route env)
+      , scheduledHandler = Just (scheduled env)
+      }
+
+scheduled :: Env -> Scheduled.Handler
+scheduled _ controller ctx = do
+  c <- Scheduled.cron controller
+  t <- Scheduled.scheduledTime controller
+  if c == "fail"
+    then fail "scheduled boom"
+    else do
+      Scheduled.noRetry controller
+      waitUntil ctx (pure ())
+      writeIORef scheduledState (Just (c, t))
 
 route :: Env -> F.Request -> Context -> IO F.Response
 route env req ctx =
@@ -212,6 +229,8 @@ route env req ctx =
       pure (ok "armed")
     ["abort", "state"] -> ok . T.pack . show <$> readIORef abortFired
     ["abort", "aborted"] -> ok . T.pack . show <$> Context.aborted ctx
+    ["scheduled", "state"] ->
+      ok . maybe "none" (\(c, t) -> c <> " " <> T.pack (show t)) <$> readIORef scheduledState
     -- A streamed response that keeps running, to abort from the client.
     ["abort", "stream"] -> do
       Context.onAbort ctx (writeIORef abortFired True)
@@ -568,6 +587,10 @@ endlessWrites = unsafePerformIO (newIORef 0)
 abortFired :: IORef Bool
 abortFired = unsafePerformIO (newIORef False)
 {-# NOINLINE abortFired #-}
+
+scheduledState :: IORef (Maybe (Text, UTCTime))
+scheduledState = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE scheduledState #-}
 
 ok :: Text -> F.Response
 ok = F.response 200 [("content-type", "text/plain; charset=utf-8")] . F.bodyText
