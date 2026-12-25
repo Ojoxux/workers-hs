@@ -94,7 +94,7 @@ environment unless `envAsEnviron: false` is passed to `makeWorker`, so
 | `HEAD` | not special-cased; the runtime drops the body |
 | Yesod file uploads, gzip middleware | link, but rest on shimmed code paths; untested |
 | Persistent on PostgreSQL or MySQL | not covered; would need Workers' TCP `connect()` (or Hyperdrive). Persistent on D1 is supported; see [persistent-d1.md](persistent-d1.md) and [d1.md](d1.md) |
-| Durable Objects, Cron / Queues | not covered yet. KV, R2 and Workers AI are supported; see [kv.md](kv.md), [r2.md](r2.md) and [ai.md](ai.md) |
+| Durable Objects, Cron | not covered yet. Queues (a producer binding and a queue handler) are supported; see [queues.md](queues.md) |
 
 ## How streaming works
 

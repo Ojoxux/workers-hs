@@ -11,13 +11,14 @@ runtime/runtime.mjs            makeWorker (package workers-hs): boot once per is
   +-- generated/ghc_wasm_jsffi.js   JSFFI glue, emitted by post-link.mjs
   +-- generated/app.wasm       the Haskell program
         |
-        |  exports: setEnv, workerMain, handleRequest
+        |  exports: setEnv, workerMain, handleRequest, handleQueue
         v
 haskell/cloudflare-workers     typed Workers bindings
   Cloudflare.Workers.Entry     runWorker :: (Env -> IO Handler) -> IO ()
   Cloudflare.Workers.Fetch     Request / Body / Response, fetch
   Cloudflare.Workers.Env       var, lookupVar
   Cloudflare.Workers.D1        D1 database: query, execute, batch
+  Cloudflare.Workers.Queue     send, sendBatch, queue handler, ack and retry
   Cloudflare.Workers.Context   waitUntil
         |
         v
@@ -50,6 +51,8 @@ haskell/shims/*                stand-ins (network, entropy) for packages that la
    `Request`, runs the handler, and converts the result. JSFFI exports are
    asynchronous, so JavaScript receives a `Promise<Response>`. An exception
    becomes a generic 500, and its details are written to `console.error`.
+6. **Every queue batch** — `handleQueue(batch, ctx)` runs the queue handler;
+   an exception is logged and rethrown, so Cloudflare retries the batch.
 
 Instantiation is deferred to the first request rather than done at module scope,
 so it is billed as request time instead of counting against the much tighter

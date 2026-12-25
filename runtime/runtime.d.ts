@@ -9,6 +9,7 @@ export interface WorkerOptions {
  * A Worker's default export for a Haskell wasm module built against
  * cloudflare-workers: `wasmModule` is its `app.wasm`, `jsffi` the default
  * export of the `ghc_wasm_jsffi.js` that GHC's post-link.mjs generates for it.
+ * The returned Worker handles fetch and queue events.
  */
 export function makeWorker(
   wasmModule: WebAssembly.Module,

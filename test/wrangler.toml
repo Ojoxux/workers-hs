@@ -30,3 +30,12 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 3
   period = 60
+
+# Local Queue for the queue checks in scripts/check-wrangler.mjs; sends are
+# delivered to the consumer in the same Worker.
+[[queues.producers]]
+binding = "QUEUE"
+queue = "workers-hs-test"
+
+[[queues.consumers]]
+queue = "workers-hs-test"

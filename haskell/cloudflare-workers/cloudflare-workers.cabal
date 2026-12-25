@@ -33,6 +33,7 @@ library
     Cloudflare.Workers.Internal
     Cloudflare.Workers.Internal.FFI
     Cloudflare.Workers.KV
+    Cloudflare.Workers.Queue
     Cloudflare.Workers.R2
     Cloudflare.Workers.RateLimit
   build-depends:
