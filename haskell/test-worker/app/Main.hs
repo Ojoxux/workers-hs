@@ -21,6 +21,7 @@ import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.KV      as KV
 import qualified Cloudflare.Workers.R2      as R2
 import qualified Cloudflare.Workers.RateLimit as RateLimit
+import qualified Cloudflare.Workers.Scheduled as Scheduled
 import           Control.Concurrent         (threadDelay)
 import           Control.Exception          (SomeException, displayException,
                                              try)
@@ -54,8 +55,20 @@ main = runWorkerWith $ \env ->
   pure
     Handlers
       { fetchHandler = Just (route env)
+      , scheduledHandler = Just (scheduled env)
       , queueHandler = Just (onQueue env)
       }
+
+scheduled :: Env -> Scheduled.Handler
+scheduled _ controller ctx = do
+  c <- Scheduled.cron controller
+  t <- Scheduled.scheduledTime controller
+  if c == "fail"
+    then fail "scheduled boom"
+    else do
+      Scheduled.noRetry controller
+      waitUntil ctx (pure ())
+      writeIORef scheduledState (Just (c, t))
 
 onQueue :: Env -> Queue.Handler
 onQueue _ batch ctx = do
@@ -251,6 +264,8 @@ route env req ctx =
       pure (ok "armed")
     ["abort", "state"] -> ok . T.pack . show <$> readIORef abortFired
     ["abort", "aborted"] -> ok . T.pack . show <$> Context.aborted ctx
+    ["scheduled", "state"] ->
+      ok . maybe "none" (\(c, t) -> c <> " " <> T.pack (show t)) <$> readIORef scheduledState
     ["queue", "send", k] -> do
       q <- Queue.queue env "QUEUE"
       Queue.send q (A.object ["kind" A..= k])
@@ -634,6 +649,10 @@ abortFired = unsafePerformIO (newIORef False)
 queueReceived :: IORef [Text]
 queueReceived = unsafePerformIO (newIORef [])
 {-# NOINLINE queueReceived #-}
+
+scheduledState :: IORef (Maybe (Text, UTCTime))
+scheduledState = unsafePerformIO (newIORef Nothing)
+{-# NOINLINE scheduledState #-}
 
 ok :: Text -> F.Response
 ok = F.response 200 [("content-type", "text/plain; charset=utf-8")] . F.bodyText

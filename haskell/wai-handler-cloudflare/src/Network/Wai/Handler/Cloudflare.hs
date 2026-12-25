@@ -21,6 +21,7 @@
 module Network.Wai.Handler.Cloudflare
   ( runCloudflare
   , runCloudflareWith
+  , runCloudflareWithScheduled
   , runCloudflareWithQueue
   , contextKey
   , requestContext
@@ -30,6 +31,7 @@ import           Cloudflare.Workers.Context (Context, waitUntil)
 import           Cloudflare.Workers.Entry   (Handlers (..), runWorker,
                                              runWorkerWith)
 import           Cloudflare.Workers.Env     (Env)
+import qualified Cloudflare.Workers.Scheduled as Scheduled
 import qualified Cloudflare.Workers.Fetch   as F
 import qualified Cloudflare.Workers.Fetch.Internal as FI
 import           Cloudflare.Workers.Internal.FFI (consoleError)
@@ -64,12 +66,29 @@ runCloudflare app = runCloudflareWith (\_ -> pure app)
 runCloudflareWith :: (Env -> IO Application) -> IO ()
 runCloudflareWith mk = runWorker $ \env -> serve <$> mk env
 
+-- | Like 'runCloudflareWith', and also register a cron handler for scheduled
+-- events.
+runCloudflareWithScheduled ::
+  (Env -> IO Application) -> (Env -> IO Scheduled.Handler) -> IO ()
+runCloudflareWithScheduled mkApp mkScheduled = runWorkerWith $ \env -> do
+  app <- mkApp env
+  scheduled <- mkScheduled env
+  pure Handlers
+    { fetchHandler = Just (serve app)
+    , scheduledHandler = Just scheduled
+    , queueHandler = Nothing
+    }
+
 -- | Like 'runCloudflareWith', and also register a queue consumer handler.
 runCloudflareWithQueue :: (Env -> IO Application) -> (Env -> IO Queue.Handler) -> IO ()
 runCloudflareWithQueue mkApp mkQueue = runWorkerWith $ \env -> do
   app <- mkApp env
   q <- mkQueue env
-  pure Handlers {fetchHandler = Just (serve app), queueHandler = Just q}
+  pure Handlers
+    { fetchHandler = Just (serve app)
+    , scheduledHandler = Nothing
+    , queueHandler = Just q
+    }
 
 -- | Where the request's 'Context' is stored in the WAI 'vault'.
 contextKey :: Vault.Key Context

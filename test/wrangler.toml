@@ -31,6 +31,10 @@ namespace_id = "1001"
   limit = 3
   period = 60
 
+# Cron trigger for the scheduled-handler check in scripts/check-wrangler.mjs.
+[triggers]
+crons = ["*/5 * * * *"]
+
 # Local Queue for the queue checks in scripts/check-wrangler.mjs; sends are
 # delivered to the consumer in the same Worker.
 [[queues.producers]]

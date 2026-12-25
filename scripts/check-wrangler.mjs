@@ -8,8 +8,8 @@
 // http-client's Manager over fetch (GET, form POST, redirects, gzip, failures).
 // test-worker also gets the local D1 of test/wrangler.toml (binding DB), against
 // which the D1 checks run: Node has no D1, so they exist only here.
-// The Cache API, Rate Limiting and Queues checks also run only here, against
-// test-worker.
+// The Cache API, Rate Limiting, scheduled-handler and Queues checks also run
+// only here, against test-worker.
 //
 //   node scripts/check-wrangler.mjs
 //   SHOW_WRANGLER_LOG=1 node scripts/check-wrangler.mjs   # print the log even on success
@@ -90,7 +90,7 @@ function startWrangler(config, extraArgs, readyPath) {
   return instance;
 }
 
-const workers = startWrangler("test/wrangler.toml", ["--var", `UPSTREAM:${upstream.url}`], "/hello");
+const workers = startWrangler("test/wrangler.toml", ["--var", `UPSTREAM:${upstream.url}`, "--test-scheduled"], "/hello");
 const yesod = startWrangler("test/yesod-wrangler.toml", [], "/count");
 const vendor = startWrangler("test/vendor-wrangler.toml", [], "/vectors");
 await workers.start();
@@ -218,6 +218,23 @@ const upstreamChecks = [
       await sleep(50);
     }
     if (state !== "True") p.push(`abort state ${JSON.stringify(state)} after aborting the stream`);
+  }],
+  ["scheduled handler runs from a cron trigger", async (p) => {
+    const res = await send("/__scheduled?cron=*/5+*+*+*+*");
+    expectEqual(p, "status", res.status, 200);
+    const state = await (await send("/scheduled/state")).text();
+    if (!/^\*\/5 \* \* \* \* \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)? UTC$/.test(state)) {
+      p.push(`state ${JSON.stringify(state)}`);
+    }
+  }],
+  ["a failing scheduled handler fails the trigger", async (p) => {
+    const res = await send("/__scheduled?cron=fail");
+    if (res.status < 400) p.push(`status ${res.status}, expected an error`);
+    const deadline = Date.now() + 5000;
+    while (!workers.log.includes("unhandled exception in scheduled event") && Date.now() < deadline) await sleep(50);
+    if (!workers.log.includes("unhandled exception in scheduled event")) {
+      p.push("wrangler log has no \"unhandled exception in scheduled event\"");
+    }
   }],
 ];
 
@@ -918,7 +935,13 @@ try {
     }
     report(name, problems);
   }
-  if (/uncaught/i.test(workers.log + yesod.log + vendor.log)) {
+  // The failing scheduled event is meant to reject, so workerd logs it as
+  // uncaught; ignore that one line.
+  const logs = (workers.log + yesod.log + vendor.log).replaceAll(
+    "Uncaught RuntimeError: user error (scheduled boom)",
+    "",
+  );
+  if (/uncaught/i.test(logs)) {
     failures += 1;
     console.log("FAIL wrangler log has an uncaught exception");
   }
