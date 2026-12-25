@@ -107,9 +107,9 @@ it explicitly — the one wasm-specific line an application needs:
 foreign export javascript "workerMain" main :: IO ()
 ```
 
-The handler lives in an `IORef` inside `Cloudflare.Workers.Entry`, next to the
-env. `setEnv` and `handleRequest` are exported by the library, so the
-application still writes exactly one `foreign export`.
+The handlers live in an `IORef` inside `Cloudflare.Workers.Entry`, next to the
+env. `setEnv`, `handleRequest` and `handleQueue` are exported by the library,
+so the application still writes exactly one `foreign export`.
 
 WAI's continuation-passing shape — `Application = Request -> (Response -> IO
 ResponseReceived) -> IO ResponseReceived` — cannot be observed from JavaScript,

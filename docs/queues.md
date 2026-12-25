@@ -57,7 +57,9 @@ message.
 ## Consuming
 
 Register a `Queue.Handler` with `Cloudflare.Workers.Entry.runWorkerWith`
-(or `runQueue` for a Worker with no fetch handler):
+(or `runQueue` for a Worker with no fetch handler). A WAI or Yesod application
+uses `runCloudflareWithQueue` from `Network.Wai.Handler.Cloudflare`, which
+takes the queue handler next to the application builder.
 
 ```haskell
 import qualified Cloudflare.Workers.Queue as Queue
@@ -83,14 +85,16 @@ consume batch _ctx = do
 | `batchQueue batch` | The queue's name. |
 | `batchMessages batch` | The `Message`s in the batch. |
 | `messageId m`, `messageTimestamp m`, `messageAttempts m` | Id, send time (UTC), delivery attempts. |
-| `messageBody m` | Decodes the JSON body; a body that does not decode throws `QueueException`. |
+| `messageBody m` | Decodes the JSON body; a body that is not JSON (bytes or a v8 message) or does not decode throws `QueueException`. |
 | `ack m` / `retry m` / `retryDelay m seconds` | Ack or retry one message. |
 | `ackAll batch` / `retryAll batch` / `retryAllDelay batch seconds` | Ack or retry the whole batch. |
 
-Returning normally acks the batch unless the handler called `ackAll` or
-`retryAll`; an exception is logged (`unhandled exception in queue event`) and
-rethrown, so Cloudflare retries the batch. `waitUntil` works on the `Context`
-passed to the handler.
+Returning normally acks every message not already marked with `ack` or
+`retry`: a message marked `retry` is redelivered, and one marked `ack` is not.
+An exception is logged (`unhandled exception in queue event`) and rethrown,
+so Cloudflare fails the batch and redelivers the messages not already acked.
+`ackAll` and `retryAll` apply to the whole batch regardless. `waitUntil` works
+on the `Context` passed to the handler.
 
 ## Local development and testing
 

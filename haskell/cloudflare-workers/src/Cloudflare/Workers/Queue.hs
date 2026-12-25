@@ -54,6 +54,7 @@ import           Data.Aeson                      (FromJSON, ToJSON (..),
                                                   object, (.=))
 import qualified Data.Aeson                      as A
 import qualified Data.ByteString.Lazy            as BL
+import           Data.Int                        (Int64)
 import           Data.Text                       (Text)
 import qualified Data.Text                       as T
 import qualified Data.Text.Encoding              as TE
@@ -143,8 +144,8 @@ sendBatchWith (Queue q) delay msgs = do
 
 -- | Realtime metrics for the queue.
 data QueueMetrics = QueueMetrics
-  { backlogCount :: Int
-  , backlogBytes :: Int
+  { backlogCount :: Int64
+  , backlogBytes :: Int64
   , oldestMessageTimestamp :: Maybe UTCTime
   }
   deriving (Eq, Show)
@@ -171,9 +172,11 @@ metrics (Queue q) = do
 -- Consumer
 -- ---------------------------------------------------------------------------
 
--- | A queue handler: the batch and the per-batch 'Context'. Returning
--- normally acks the whole batch unless the handler called 'ackAll' or
--- 'retryAll'; an exception fails the batch so Cloudflare retries it.
+-- | A queue handler: the batch and the per-batch 'Context'. A normal return
+-- acks every message not already marked with 'ack' or 'retry': a message
+-- marked 'retry' is redelivered, and one marked 'ack' is not. An exception
+-- fails the batch, so messages not already acked are redelivered. 'ackAll'
+-- and 'retryAll' apply to the whole batch regardless.
 type Handler = Batch -> Context -> IO ()
 
 -- | A batch of messages from one queue.
@@ -220,8 +223,8 @@ messageTimestamp (Message m) = do
 messageAttempts :: Message -> IO Int
 messageAttempts (Message m) = js_messageAttempts m
 
--- | Decode the message body (JSON, the default content type). A body that
--- does not decode throws 'QueueException'.
+-- | Decode the message body (JSON, the default content type). A body that is
+-- not JSON (bytes or a v8 message) or does not decode throws 'QueueException'.
 messageBody :: FromJSON body => Message -> IO body
 messageBody (Message m) = do
   raw <- textFromJS <$> callQueue (js_messageBody m)
@@ -250,7 +253,7 @@ callQueue act = do
 
 decode :: FromJSON a => Text -> Text -> IO a
 decode what raw =
-  either (throwIO . QueueException . (\e -> "queue: " <> what <> ": " <> T.pack e)) pure
+  either (throwIO . QueueException . (\e -> what <> ": " <> T.pack e)) pure
     (A.eitherDecodeStrict (TE.encodeUtf8 raw))
 
 -- ---------------------------------------------------------------------------
@@ -296,7 +299,10 @@ foreign import javascript unsafe "String($1.timestamp instanceof Date ? $1.times
 foreign import javascript unsafe "$1.attempts"
   js_messageAttempts :: JSVal -> IO Int
 
-foreign import javascript safe "const b = $1.body; return b === undefined ? 'null' : JSON.stringify(b);"
+-- | A body that is not JSON (bytes, v8 types) is refused rather than
+-- stringified into something that decodes: JSON.stringify turns a Uint8Array
+-- into {"0":...} and a Map into {}.
+foreign import javascript safe "const b = $1.body; if (b === undefined) return 'null'; if (b !== null && typeof b === 'object' && (b instanceof ArrayBuffer || ArrayBuffer.isView(b) || b instanceof Blob || b instanceof Map || b instanceof Set || b instanceof Date || b instanceof Error || b instanceof RegExp)) throw new TypeError('the message body is not JSON'); return JSON.stringify(b);"
   js_messageBody :: JSVal -> IO JSString
 
 foreign import javascript unsafe "$1.ack()"

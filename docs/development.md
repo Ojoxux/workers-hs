@@ -15,8 +15,8 @@ Two things are worth checking with it:
 really does move: `demo-wai` needs 20, `demo-yesod` needs 21. Re-run this after
 changing the GHC version or the dependency set.
 
-**That the exports are there.** `setEnv`, `workerMain` and `handleRequest`
-should all appear. GHC emits them automatically for `foreign export
+**That the exports are there.** `setEnv`, `workerMain`, `handleRequest` and
+`handleQueue` should all appear. GHC emits them automatically for `foreign export
 javascript`, but a typo in the export name produces a module that instantiates
 fine and then fails with `instance.exports.workerMain is not a function`.
 
