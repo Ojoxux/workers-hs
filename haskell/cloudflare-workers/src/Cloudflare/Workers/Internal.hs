@@ -16,8 +16,9 @@ import           Cloudflare.Workers.Internal.FFI
 -- | The Worker's @env@ object. One per isolate.
 newtype Env = Env JSVal
 
--- | The per-request @ExecutionContext@.
-newtype Context = Context JSVal
+-- | The per-request @ExecutionContext@ and the incoming @Request@ (for its
+-- @AbortSignal@).
+data Context = Context JSVal JSVal
 
 -- | The env entry with this name, or 'Nothing' when it is absent. Only sees
 -- the env's own entries, not ones inherited from its prototype chain.

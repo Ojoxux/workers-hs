@@ -88,7 +88,7 @@ handleRequest jsReq jsCtx = do
           )
           pure
     req <- fromJSRequest jsReq
-    res <- handler req (Context jsCtx)
+    res <- handler req (Context jsCtx jsReq)
     toJSResponse res
   case result of
     Right jsRes -> pure jsRes

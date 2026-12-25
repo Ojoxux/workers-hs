@@ -7,6 +7,7 @@ module Main (main) where
 
 import qualified Cloudflare.Workers.AI      as AI
 import           Cloudflare.Workers.Context (Context, waitUntil)
+import qualified Cloudflare.Workers.Context as Context
 import qualified Cloudflare.Workers.Cache   as Cache
 import qualified Cloudflare.Workers.Crypto  as Crypto
 import qualified Cloudflare.Workers.D1      as D1
@@ -170,6 +171,12 @@ route env req ctx =
       up <- Env.var env "UPSTREAM"
       waitUntil ctx (void (F.fetch F.request {F.url = up <> "/hold"}))
       pure (ok "queued")
+    ["abort", "reset"] -> writeIORef abortFired False >> pure (ok "reset")
+    ["abort", "arm"] -> do
+      Context.onAbort ctx (writeIORef abortFired True)
+      pure (ok "armed")
+    ["abort", "state"] -> ok . T.pack . show <$> readIORef abortFired
+    ["abort", "aborted"] -> ok . T.pack . show <$> Context.aborted ctx
     ["cookies", "set"] ->
       pure (F.response 200 [("set-cookie", "a=1; Path=/"), ("set-cookie", "b=2; Path=/")] (F.bodyText "ok"))
     ["cookies", "fetched"] -> do
@@ -514,6 +521,10 @@ cacheKey k = F.request {F.url = "https://cache.test/" <> k}
 endlessWrites :: IORef Int
 endlessWrites = unsafePerformIO (newIORef 0)
 {-# NOINLINE endlessWrites #-}
+
+abortFired :: IORef Bool
+abortFired = unsafePerformIO (newIORef False)
+{-# NOINLINE abortFired #-}
 
 ok :: Text -> F.Response
 ok = F.response 200 [("content-type", "text/plain; charset=utf-8")] . F.bodyText
