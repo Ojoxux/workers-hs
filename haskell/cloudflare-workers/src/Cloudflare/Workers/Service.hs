@@ -63,5 +63,7 @@ fetch (Service s) req = FI.fetchVia s req
 -- Imports
 -- ---------------------------------------------------------------------------
 
-foreign import javascript unsafe "typeof $1 === 'object' && $1 !== null && typeof $1.fetch === 'function'"
+-- | A service binding is a Fetcher and answers any method name through RPC,
+-- so it is recognised by its tag, as the other bindings do in reverse.
+foreign import javascript unsafe "Object.prototype.toString.call($1) === '[object Fetcher]'"
   js_isService :: JSVal -> IO Bool
