@@ -43,6 +43,12 @@ test("demo-wai: a URL fragment is not part of the path or query", async () => {
   assert.match(text, /^rawQueryString: \?x=1$/m);
 });
 
+test("demo-wai: a bare ? is kept in rawQueryString", async () => {
+  const { text } = await send(wai, "/echo?");
+  assert.match(text, /^rawQueryString: \?$/m);
+  assert.match(text, /^queryString: \[\]$/m);
+});
+
 test("demo-wai: requestHeaderHost is the Host header", async () => {
   const { text } = await send(wai, "/echo", { headers: { Host: "evil.example" } });
   assert.match(text, /^ {2}host: evil\.example$/m);
