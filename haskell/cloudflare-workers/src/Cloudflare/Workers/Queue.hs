@@ -197,15 +197,15 @@ batchMessages (Batch b) = do
 
 -- | Mark every message as delivered.
 ackAll :: Batch -> IO ()
-ackAll (Batch b) = js_ackAll b
+ackAll (Batch b) = void (callQueue (js_ackAll b))
 
 -- | Mark every message to be retried in the next batch.
 retryAll :: Batch -> IO ()
-retryAll (Batch b) = js_retryAll b
+retryAll (Batch b) = void (callQueue (js_retryAll b))
 
 -- | Mark every message to be retried after @delaySeconds@.
 retryAllDelay :: Batch -> Int -> IO ()
-retryAllDelay (Batch b) d = js_retryAllDelay b d
+retryAllDelay (Batch b) d = void (callQueue (js_retryAllDelay b d))
 
 -- | The message's unique id.
 messageId :: Message -> IO Text
@@ -232,15 +232,15 @@ messageBody (Message m) = do
 
 -- | Mark the message as delivered.
 ack :: Message -> IO ()
-ack (Message m) = js_ack m
+ack (Message m) = void (callQueue (js_ack m))
 
 -- | Mark the message to be retried in the next batch.
 retry :: Message -> IO ()
-retry (Message m) = js_retry m
+retry (Message m) = void (callQueue (js_retry m))
 
 -- | Mark the message to be retried after @delaySeconds@.
 retryDelay :: Message -> Int -> IO ()
-retryDelay (Message m) d = js_retryDelay m d
+retryDelay (Message m) d = void (callQueue (js_retryDelay m d))
 
 -- ---------------------------------------------------------------------------
 -- Errors and helpers
@@ -283,13 +283,13 @@ foreign import javascript unsafe "$1.messages.length"
 foreign import javascript unsafe "$1.messages[$2]"
   js_messageAt :: JSVal -> Int -> IO JSVal
 
-foreign import javascript unsafe "$1.ackAll()"
+foreign import javascript safe "$1.ackAll()"
   js_ackAll :: JSVal -> IO ()
 
-foreign import javascript unsafe "$1.retryAll()"
+foreign import javascript safe "$1.retryAll()"
   js_retryAll :: JSVal -> IO ()
 
-foreign import javascript unsafe "$1.retryAll({ delaySeconds: $2 })"
+foreign import javascript safe "$1.retryAll({ delaySeconds: $2 })"
   js_retryAllDelay :: JSVal -> Int -> IO ()
 
 foreign import javascript unsafe "$1.id"
@@ -307,11 +307,11 @@ foreign import javascript unsafe "$1.attempts"
 foreign import javascript safe "const b = $1.body; if (b === undefined) return 'null'; if (b !== null && typeof b === 'object' && (b instanceof ArrayBuffer || ArrayBuffer.isView(b) || b instanceof Blob || b instanceof Map || b instanceof Set || b instanceof Date || b instanceof Error || b instanceof RegExp)) throw new TypeError('the message body is not JSON'); return JSON.stringify(b);"
   js_messageBody :: JSVal -> IO JSString
 
-foreign import javascript unsafe "$1.ack()"
+foreign import javascript safe "$1.ack()"
   js_ack :: JSVal -> IO ()
 
-foreign import javascript unsafe "$1.retry()"
+foreign import javascript safe "$1.retry()"
   js_retry :: JSVal -> IO ()
 
-foreign import javascript unsafe "$1.retry({ delaySeconds: $2 })"
+foreign import javascript safe "$1.retry({ delaySeconds: $2 })"
   js_retryDelay :: JSVal -> Int -> IO ()

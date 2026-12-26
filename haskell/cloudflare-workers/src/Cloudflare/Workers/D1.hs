@@ -212,7 +212,7 @@ constraintToJS FirstUnconstrained = "first-unconstrained"
 -- 'withSessionBookmark' has the bookmark it was given straight away.
 getBookmark :: D1Session -> IO (Maybe Text)
 getBookmark (D1Session s) = do
-  v <- js_bookmark s
+  v <- d1Call (js_bookmark s)
   absent <- js_isNull v
   if absent then pure Nothing else Just . textFromJS <$> js_asString v
 
@@ -307,7 +307,7 @@ foreign import javascript unsafe "Object.prototype.toString.call($1) !== '[objec
 foreign import javascript safe "return $1.withSession($2);"
   js_withSession :: JSVal -> JSString -> IO JSVal
 
-foreign import javascript unsafe "$1.getBookmark()"
+foreign import javascript safe "$1.getBookmark()"
   js_bookmark :: JSVal -> IO JSVal
 
 foreign import javascript unsafe "$1 === null || $1 === undefined"

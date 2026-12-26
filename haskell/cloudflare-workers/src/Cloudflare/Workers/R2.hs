@@ -223,7 +223,7 @@ get (R2Bucket b) k opts = do
       hasBody <- js_hasBody r
       Just
         <$> if hasBody
-          then Found obj . JSBody <$> js_responseOf r
+          then Found obj . JSBody <$> r2Call (js_responseOf r)
           else pure (ConditionFailed obj)
 
 -- | The object's metadata; 'Nothing' if there is none with this key.
@@ -462,7 +462,7 @@ encodeJSON = textToJS . TE.decodeUtf8 . BL.toStrict . A.encode
 
 objectFrom :: JSVal -> IO R2Object
 objectFrom v = do
-  raw <- js_objectJSON v
+  raw <- r2Call (js_objectJSON v)
   either (throwIO . R2Exception . T.pack) pure (A.eitherDecodeStrict (TE.encodeUtf8 (textFromJS raw)))
 
 maybeObject :: JSVal -> IO (Maybe R2Object)
@@ -490,11 +490,11 @@ foreign import javascript unsafe "$1 === null"
 foreign import javascript unsafe "'body' in $1"
   js_hasBody :: JSVal -> IO Bool
 
-foreign import javascript unsafe "new Response($1.body)"
+foreign import javascript safe "new Response($1.body)"
   js_responseOf :: JSVal -> IO JSVal
 
 -- | The fields of an R2Object as JSON, dates as epoch milliseconds.
-foreign import javascript unsafe "JSON.stringify({ key: $1.key, version: $1.version, size: $1.size, etag: $1.etag, httpEtag: $1.httpEtag, uploaded: $1.uploaded.getTime(), httpMetadata: { ...$1.httpMetadata, cacheExpiry: $1.httpMetadata?.cacheExpiry?.getTime() }, customMetadata: $1.customMetadata, range: $1.range })"
+foreign import javascript safe "JSON.stringify({ key: $1.key, version: $1.version, size: $1.size, etag: $1.etag, httpEtag: $1.httpEtag, uploaded: $1.uploaded.getTime(), httpMetadata: { ...$1.httpMetadata, cacheExpiry: $1.httpMetadata?.cacheExpiry?.getTime() }, customMetadata: $1.customMetadata, range: $1.range })"
   js_objectJSON :: JSVal -> IO JSString
 
 -- | Options from JSON: dates rebuilt from milliseconds, and request headers,
