@@ -112,7 +112,7 @@ close (WebSocket st) code reason = wsCall (js_close st code (textToJS reason))
 -- | One JS-side state object per connection: the server socket, the client
 -- socket for the upgrade response, and a queue of messages that arrived before
 -- anyone called 'receive'.
-foreign import javascript safe "const pair = new WebSocketPair(); const client = pair[0]; const server = pair[1]; server.accept(); const state = { ws: server, client, queue: [], waiting: [], closed: false }; const deliver = (msg) => { if (state.waiting.length > 0) state.waiting.shift()(msg); else state.queue.push(msg); }; server.addEventListener('message', async (e) => { if (typeof e.data === 'string') { deliver([1, e.data]); } else { const buf = e.data instanceof ArrayBuffer ? e.data : await e.data.arrayBuffer(); deliver([2, new Uint8Array(buf)]); } }); const finish = () => { if (state.closed) return; state.closed = true; while (state.waiting.length > 0) state.waiting.shift()(null); }; server.addEventListener('close', finish); server.addEventListener('error', finish); return state;"
+foreign import javascript safe "const pair = new WebSocketPair(); const client = pair[0]; const server = pair[1]; server.accept(); const MAX_QUEUE = 1024; const MAX_BYTES = 8 * 1024 * 1024; const encoder = new TextEncoder(); const state = { ws: server, client, queue: [], waiting: [], closed: false, queuedBytes: 0 }; const finish = () => { if (state.closed) return; state.closed = true; while (state.waiting.length > 0) state.waiting.shift()(null); }; const deliver = (msg) => { if (state.closed) return; if (state.waiting.length > 0) { state.waiting.shift()(msg); } else if (state.queue.length > 0 && (state.queue.length >= MAX_QUEUE || state.queuedBytes + msg[2] > MAX_BYTES)) { try { server.close(1009, 'message queue overflow'); } catch {} finish(); } else { state.queue.push(msg); state.queuedBytes += msg[2]; } }; let chain = Promise.resolve(); server.addEventListener('message', (e) => { chain = chain.then(async () => { if (typeof e.data === 'string') { deliver([1, e.data, encoder.encode(e.data).length]); } else { const buf = e.data instanceof ArrayBuffer ? e.data : await e.data.arrayBuffer(); const bytes = new Uint8Array(buf); deliver([2, bytes, bytes.byteLength]); } }).catch(() => {}); }); server.addEventListener('close', finish); server.addEventListener('error', finish); return state;"
   js_accept :: IO JSVal
 
 foreign import javascript safe "return new Response(null, { status: 101, webSocket: $1.client });"
@@ -121,7 +121,7 @@ foreign import javascript safe "return new Response(null, { status: 101, webSock
 foreign import javascript safe "return new Response(null, { status: 101, webSocket: $1.client, headers: { 'Sec-WebSocket-Protocol': $2 } });"
   js_upgradeWith :: JSVal -> JSString -> IO JSVal
 
-foreign import javascript safe "return new Promise((resolve) => { const st = $1; if (st.queue.length > 0) resolve(st.queue.shift()); else if (st.closed) resolve(null); else st.waiting.push(resolve); });"
+foreign import javascript safe "return new Promise((resolve) => { const st = $1; if (st.queue.length > 0) { const m = st.queue.shift(); st.queuedBytes -= m[2]; resolve(m); } else if (st.closed) resolve(null); else st.waiting.push(resolve); });"
   js_receive :: JSVal -> IO JSVal
 
 foreign import javascript safe "$1.ws.send($2);"
