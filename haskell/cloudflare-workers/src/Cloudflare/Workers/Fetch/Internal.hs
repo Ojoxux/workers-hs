@@ -116,10 +116,10 @@ bodyText = BytesBody . TE.encodeUtf8
 -- The result is an ordinary JavaScript body: it can be read or sent once.
 bodyStream :: ((BB.Builder -> IO ()) -> IO () -> IO ()) -> IO Body
 bodyStream withBody = do
-  ts <- js_transformStream
-  w <- js_writer ts
+  ts <- awaitJS js_transformStream
+  w <- awaitJS (js_writer ts)
   _ <- forkIO (runWriter w withBody)
-  JSBody <$> js_responseOf ts
+  JSBody <$> awaitJS (js_responseOf ts)
 
 -- | Thrown inside the writer once the reader has gone away.
 data StreamCancelled = StreamCancelled
@@ -152,7 +152,7 @@ runWriter w withBody = do
       | otherwise -> do
           let msg = T.pack (displayException e)
           consoleError ("bodyStream: " <> msg)
-          js_abort w (textToJS msg)
+          void (try (awaitJS (js_abort w (textToJS msg))) :: IO (Either JSError ()))
 
 -- | Thrown when a JavaScript body is read, or forwarded, a second time.
 data BodyAlreadyUsed = BodyAlreadyUsed
@@ -188,7 +188,7 @@ bodyReader (JSBody owner) = do
   if absent
     then pure (pure B.empty)
     else do
-      rd <- js_getReader stream
+      rd <- awaitJS (js_getReader stream)
       done <- newIORef False
       let next = do
             d <- readIORef done
@@ -432,13 +432,13 @@ foreign import javascript safe "return $1.fetch($2, $3);"
 foreign import javascript safe "return $1.clone();"
   js_clone :: JSVal -> IO JSVal
 
-foreign import javascript unsafe "new TransformStream()"
+foreign import javascript safe "new TransformStream()"
   js_transformStream :: IO JSVal
 
-foreign import javascript unsafe "$1.writable.getWriter()"
+foreign import javascript safe "$1.writable.getWriter()"
   js_writer :: JSVal -> IO JSVal
 
-foreign import javascript unsafe "new Response($1.readable)"
+foreign import javascript safe "new Response($1.readable)"
   js_responseOf :: JSVal -> IO JSVal
 
 -- | safe: rejects once the reader has cancelled.
@@ -448,13 +448,13 @@ foreign import javascript safe "await $1.write($2);"
 foreign import javascript safe "await $1.close();"
   js_close :: JSVal -> IO ()
 
-foreign import javascript unsafe "$1.abort(new Error($2)).catch(() => {})"
+foreign import javascript safe "$1.abort(new Error($2)).catch(() => {})"
   js_abort :: JSVal -> JSString -> IO ()
 
 foreign import javascript unsafe "$1 === null"
   js_isNull :: JSVal -> IO Bool
 
-foreign import javascript unsafe "$1.getReader()"
+foreign import javascript safe "$1.getReader()"
   js_getReader :: JSVal -> IO JSVal
 
 -- | safe: rejects when the stream errors, e.g. when the client goes away.

@@ -35,7 +35,13 @@ plain reactor exports, not for JSFFI ones.
 It unwinds straight through the RTS and out of whichever export was running,
 so `catch` never sees it. `unsafe` (synchronous) imports are therefore kept to
 snippets that cannot throw — property reads, byte copies. Anything that can
-throw (`new Response`, `fetch`, `ctx.waitUntil`) is a `safe` import.
+throw (`new Response`, `fetch`, `ctx.waitUntil`, `getReader`, `getBookmark`,
+`ack`/`retry`, `JSON.stringify` of runtime objects) is a `safe` import, and
+`runtime/runtime.mjs` catches a rejection from `handleRequest` so that one that
+slips through before the handler's first `await` still becomes a `500` rather
+than a Worker `1101`. A throw after the first `await` escapes from a promise
+callback instead, so it is not caught; the `safe` rule is what covers that
+case.
 
 ## `JSString` in an import type needs its constructor in scope
 

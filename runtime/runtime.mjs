@@ -78,6 +78,18 @@ export function makeWorker(wasmModule, jsffi, { envAsEnviron = true, exposeError
     }
   }
 
+  // A JS exception that unwound through the RTS leaves the instance unusable,
+  // so drop it and let the next event boot a fresh one. Only clear `booted` if
+  // it still holds the instance that failed, so a newer boot is not dropped.
+  async function dropBoot(instance) {
+    if (booted === null) return;
+    let current = null;
+    try {
+      current = await booted;
+    } catch {}
+    if (current === instance) booted = null;
+  }
+
   return {
     async fetch(request, env = {}, ctx) {
       let instance;
@@ -93,7 +105,22 @@ export function makeWorker(wasmModule, jsffi, { envAsEnviron = true, exposeError
         });
       }
 
-      return instance.exports.handleRequest(request, ctx);
+      // A rejection here is a JS exception that escaped the Haskell handler
+      // before its first await (an unsafe import that threw, or a bug in the
+      // bridge). Answer with the same generic 500 rather than letting the
+      // Worker fail with 1101, and drop the broken instance.
+      try {
+        return await instance.exports.handleRequest(request, ctx);
+      } catch (err) {
+        await dropBoot(instance);
+        const detail = `handleRequest failed: ${err?.stack ?? err}\n`;
+        const rayLine = `ray: ${rayId(request)}\n`;
+        console.error(detail + rayLine);
+        return new Response(exposeErrors ? detail + rayLine : `Internal Server Error\n${rayLine}`, {
+          status: 500,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
     },
 
     async scheduled(controller, env = {}, ctx) {

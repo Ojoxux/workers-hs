@@ -109,7 +109,7 @@ getText ns key opts = getAs "text" ns key opts >>= traverse (fmap textFromJS . j
 -- | The value as a body that is read as it arrives: for large values, or to
 -- return as a response without holding it in memory.
 getBody :: KVNamespace -> Text -> GetOptions -> IO (Maybe Body)
-getBody ns key opts = getAs "stream" ns key opts >>= traverse (fmap JSBody . js_responseOf)
+getBody ns key opts = getAs "stream" ns key opts >>= traverse (fmap JSBody . kvCall . js_responseOf)
 
 -- | The value as bytes with its metadata, decoded with aeson. Throws
 -- 'KVException' if the metadata does not decode.
@@ -122,7 +122,7 @@ getWithMetadata (KVNamespace ns) key opts = do
     then pure Nothing
     else do
       value <- js_value r >>= fromJSBytes
-      meta <- js_metadataJSON r >>= decodeJSON . textFromJS
+      meta <- kvCall (js_metadataJSON r) >>= decodeJSON . textFromJS
       m <- traverse (either (throwIO . KVException . T.pack) pure . A.parseEither A.parseJSON) meta
       pure (Just (value, m))
 
@@ -263,10 +263,10 @@ foreign import javascript unsafe "$1.value"
   js_value :: JSVal -> IO JSVal
 
 -- | The metadata as JSON, or the empty string when there is none.
-foreign import javascript unsafe "$1.metadata == null ? '' : JSON.stringify($1.metadata)"
+foreign import javascript safe "$1.metadata == null ? '' : JSON.stringify($1.metadata)"
   js_metadataJSON :: JSVal -> IO JSString
 
-foreign import javascript unsafe "new Response($1)"
+foreign import javascript safe "new Response($1)"
   js_responseOf :: JSVal -> IO JSVal
 
 -- | An @ArrayBuffer@ comes back as a @Uint8Array@, for 'fromJSBytes'.
