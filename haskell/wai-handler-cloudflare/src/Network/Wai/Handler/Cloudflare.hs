@@ -143,7 +143,13 @@ serveWithWebSockets app wsApp freq ctx
           waitUntil ctx written
           pure fres
         WebSocketAccept handler -> acceptAndRun req handler Nothing
-        WebSocketAcceptWith proto handler -> acceptAndRun req handler (Just proto)
+        WebSocketAcceptWith proto handler
+          | subprotocolOffered req proto -> acceptAndRun req handler (Just proto)
+          | otherwise ->
+              -- RFC 6455: the server may only select a subprotocol the client
+              -- offered. Refuse rather than send one the client never asked
+              -- for (a browser fails the connection on that).
+              pure (F.response 400 [(hContentType, "text/plain; charset=utf-8")] (F.bodyText "websocket: subprotocol not offered\n"))
   | otherwise = serve app freq ctx
   where
     acceptAndRun req handler proto = do
@@ -171,6 +177,16 @@ isWebSocketUpgrade hs =
   any
     (\(n, v) -> CI.foldCase n == "upgrade" && BC.map toLower (BC.strip v) == "websocket")
     hs
+
+-- | Whether the client offered this subprotocol in @Sec-WebSocket-Protocol@.
+-- The header is a comma-separated list of tokens; comparison is exact (RFC
+-- 6455 subprotocols are case-sensitive).
+subprotocolOffered :: Request -> Text -> Bool
+subprotocolOffered req proto =
+  let want = TE.encodeUtf8 proto
+   in any
+        (\(n, v) -> CI.foldCase n == "sec-websocket-protocol" && want `elem` map BC.strip (BC.split ',' v))
+        (requestHeaders req)
 
 -- | Where the request's 'Context' is stored in the WAI 'vault'.
 contextKey :: Vault.Key Context

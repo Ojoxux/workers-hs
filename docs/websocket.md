@@ -90,6 +90,13 @@ A failed call (sending after close, an invalid close code) throws
 - Only an `Upgrade` header whose whole value is `websocket` goes to the
   `WebSocketApp`; values such as `h2c, websocket` are left to the
   `Application`.
+- `WebSocketAcceptWith` only selects a subprotocol the client offered in
+  `Sec-WebSocket-Protocol`; otherwise the upgrade is refused with a `400`.
+- Messages that arrive before `receive` is called are queued up to 1024
+  messages or 8 MiB (UTF-8 bytes for text); past that the connection is closed
+  with code 1009. A message that arrives while the queue is empty is always
+  accepted, and messages already queued are still delivered after the client
+  closes.
 
 ## Local development and testing
 
