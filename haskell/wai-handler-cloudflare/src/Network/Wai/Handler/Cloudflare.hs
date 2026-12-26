@@ -212,7 +212,11 @@ serve app freq ctx = do
 toWaiRequest :: F.Request -> Context -> IO Request
 toWaiRequest freq ctx = do
   let (secure, path, query) = splitUrl (F.url freq)
-      hs = F.headers freq
+      -- The URL scheme is authoritative on Workers. wai-extra's appearsSecure
+      -- (used by Yesod's guessApproot and forceSSL/forceDomain) also trusts
+      -- these headers, which a client can set, so drop them: otherwise a
+      -- plain-HTTP request with @X-Forwarded-Proto: https@ looks secure.
+      hs = filter (not . isForwardedSchemeHeader . fst) (F.headers freq)
   present <- FI.hasBody (F.body freq)
   reader <- F.bodyReader (F.body freq)
   let len = case lookup hContentLength hs >>= contentLength of
@@ -235,13 +239,30 @@ toWaiRequest freq ctx = do
       , requestBody = reader
       , vault = Vault.insert contextKey ctx Vault.empty
       , requestBodyLength = len
+        -- The Host header, as WAI documents the field. workerd builds
+        -- @request.url@ from this same header, so the URL's authority is no
+        -- more trustworthy; a fixed approot is what stops a client choosing
+        -- the host in generated links (see docs/yesod.md).
       , requestHeaderHost = lookup hHost hs
       , requestHeaderRange = lookup hRange hs
       , requestHeaderReferer = lookup hReferer hs
       , requestHeaderUserAgent = lookup hUserAgent hs
       }
 
--- | Scheme check, path and query (with its leading @?@, or empty) of the
+-- | Headers that wai-extra's appearsSecure trusts to override the scheme.
+isForwardedSchemeHeader :: CI.CI B.ByteString -> Bool
+isForwardedSchemeHeader n =
+  CI.foldCase n
+    `elem` [ "x-forwarded-proto"
+           , "x-forwarded-scheme"
+           , "x-forwarded-ssl"
+           , "https"
+           , "http_x_forwarded_proto"
+           , "http_x_forwarded_scheme"
+           , "http_x_forwarded_ssl"
+           ]
+
+-- | Scheme, path and query (with its leading @?@, or empty) of the
 -- absolute, already percent-encoded URL the runtime hands us. The fragment,
 -- if any, is dropped first: @request.url@ can carry one for service-binding,
 -- self-fetch and test requests, and it is never sent to a server.

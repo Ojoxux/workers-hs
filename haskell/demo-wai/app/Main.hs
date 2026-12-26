@@ -66,6 +66,7 @@ describe req body =
     , line "queryString" (BB.stringUtf8 (show (queryString req)))
     , line "isSecure" (BB.stringUtf8 (show (isSecure req)))
     , line "remoteHost" (BB.stringUtf8 (show (remoteHost req)))
+    , line "requestHeaderHost" (BB.stringUtf8 (show (requestHeaderHost req)))
     , line "bodyLength" (BB.stringUtf8 (show (BL.length body)))
     , line "requestBodyLength" (BB.stringUtf8 (show (requestBodyLength req)))
     , line "body" (BB.lazyByteString body)

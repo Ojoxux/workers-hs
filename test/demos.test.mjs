@@ -43,6 +43,12 @@ test("demo-wai: a URL fragment is not part of the path or query", async () => {
   assert.match(text, /^rawQueryString: \?x=1$/m);
 });
 
+test("demo-wai: requestHeaderHost is the Host header", async () => {
+  const { text } = await send(wai, "/echo", { headers: { Host: "evil.example" } });
+  assert.match(text, /^ {2}host: evil\.example$/m);
+  assert.match(text, /^requestHeaderHost: Just "evil\.example"$/m);
+});
+
 test("demo-wai: POST body", async () => {
   const { text } = await send(wai, "/echo", {
     method: "POST",
@@ -123,4 +129,17 @@ test("demo-yesod: routes, templates and 404", async () => {
   assert.match(hello.text, /Hello, world!/);
 
   assert.equal((await send(yesod, "/nope")).status, 404);
+});
+
+test("demo-yesod: X-Forwarded-Proto cannot flip the scheme of generated links", async () => {
+  // No Host header: guessApproot falls back to relative links.
+  const plain = await send(yesod, "/");
+  assert.match(plain.text, /href="\/hello\/world"/);
+
+  // A Host header is used as is (workerd builds request.url from it too), but
+  // X-Forwarded-Proto does not make the link https.
+  const poisoned = await send(yesod, "/", {
+    headers: { Host: "evil.example", "X-Forwarded-Proto": "https" },
+  });
+  assert.match(poisoned.text, /href="http:\/\/evil\.example\/hello\/world"/);
 });
