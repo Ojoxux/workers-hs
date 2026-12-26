@@ -13,7 +13,7 @@ pretending.
 |---|---|
 | `requestMethod` | |
 | `rawPathInfo`, `pathInfo` | from `new URL(request.url).pathname` |
-| `rawQueryString`, `queryString` | from `.search` |
+| `rawQueryString`, `queryString` | from `.search` (a bare `?` is kept) |
 | `requestHeaders` | names arrive lowercased, as the Fetch API normalizes them; repeated headers arrive joined with `, `; `Cookie` is passed as is (see below) |
 | `requestBody` | read as it arrives, chunk by chunk; see [streaming.md](streaming.md) |
 | `requestBodyLength` | `KnownLength` from `Content-Length` (digits only; anything else counts as absent), not checked against the body (see below); `ChunkedBody` for a body without one; `KnownLength 0` without a body |

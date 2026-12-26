@@ -289,7 +289,7 @@ splitUrl u =
       afterAuthority = T.dropWhile (/= '/') (T.drop 3 rest)
       (p, q) = T.breakOn "?" afterAuthority
       path = if T.null p then "/" else p
-      query = if q == "?" then "" else q
+      query = q
    in (scheme == "https", TE.encodeUtf8 path, TE.encodeUtf8 query)
 
 -- | WAI insists on a 'SockAddr'. Recover the client address from
