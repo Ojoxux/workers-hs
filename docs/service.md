@@ -34,7 +34,7 @@ callOther env = do
 
 | Function | Does |
 |---|---|
-| `service env name` | The service binding with that name. Throws `EnvMissing` if absent and `ServiceException` if it is not a service binding. |
+| `service env name` | The service binding with that name. Throws `EnvMissing` if absent and `ServiceException` if it is not a service binding. A service binding is recognised by its `[object Fetcher]` tag (it answers any method name through RPC, so a method check cannot tell it apart from an AI binding or a Durable Object stub). |
 | `fetch service req` | Sends `req` to the bound Worker and returns its `F.Response`. A failure to get a response throws `FetchException`, as for `F.fetch`. |
 
 The request is built like any outgoing `F.Request`: headers, body, method and

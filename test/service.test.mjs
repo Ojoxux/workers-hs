@@ -10,6 +10,7 @@ const calls = [];
 const env = {
   GREETING: "hi",
   SERVICE: {
+    [Symbol.toStringTag]: "Fetcher",
     fetch: async (...args) => {
       calls.push(args);
       return Response.json({ ok: true });
@@ -42,6 +43,16 @@ test("a missing binding and one that is not a service are told apart", async () 
   env.SERVICE = { nope: true };
   assert.match((await call("/service/fetch/SERVICE")).text, /service: binding SERVICE is not a service binding/);
   env.SERVICE = saved;
+});
+
+test("a binding with fetch but not the Fetcher tag is not a service", async () => {
+  const saved = env.SERVICE;
+  env.SERVICE = { fetch: async () => new Response("x") };
+  try {
+    assert.match((await call("/service/fetch/SERVICE")).text, /service: binding SERVICE is not a service binding/);
+  } finally {
+    env.SERVICE = saved;
+  }
 });
 
 test("a failed call throws FetchException", async () => {
