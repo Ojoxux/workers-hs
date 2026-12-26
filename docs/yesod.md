@@ -335,6 +335,16 @@ $ curl -o /dev/null -w '%{http_code}\n' http://localhost:8787/nope
 
 Cold start 27 ms, warm requests 2–3 ms, `app.wasm` 4.1 MiB.
 
+Yesod's default `approot = guessApproot` builds absolute URLs from
+`requestHeaderHost` and `appearsSecure`. The handler drops `X-Forwarded-Proto`
+and friends, so a client cannot flip the scheme, but `requestHeaderHost` is
+the `Host` header (workerd builds `request.url` from it too), so a client can
+still choose the host in generated links. Set a fixed `approot` —
+`ApprootStatic`, or `ApprootMaster` reading a value from the Worker's env — to
+stop that. A fixed `approot` also keeps links on `https://` behind a
+TLS-terminating proxy or tunnel to `wrangler dev`, where the Worker sees an
+`http://` URL and the proxy's `X-Forwarded-Proto` is dropped.
+
 ## What does not
 
 Sessions, CSRF and anything built on them work with `Yesod.Cloudflare.Session`.

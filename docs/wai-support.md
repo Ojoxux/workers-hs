@@ -17,10 +17,11 @@ pretending.
 | `requestHeaders` | names arrive lowercased, as the Fetch API normalizes them; repeated headers arrive joined with `, `; `Cookie` is passed as is (see below) |
 | `requestBody` | read as it arrives, chunk by chunk; see [streaming.md](streaming.md) |
 | `requestBodyLength` | `KnownLength` from `Content-Length` (digits only; anything else counts as absent), not checked against the body (see below); `ChunkedBody` for a body without one; `KnownLength 0` without a body |
-| `isSecure` | `protocol === 'https:'` |
+| `isSecure` | `protocol === 'https:'`; `X-Forwarded-Proto` and friends are dropped so wai-extra's `appearsSecure` cannot be flipped by a client |
 | `remoteHost` | recovered from `CF-Connecting-IP`, IPv4 or IPv6; set by the caller outside the internet edge (see below) |
 | `httpVersion` | always `HTTP/1.1` — Workers does not expose the real version |
 | `vault` | holds the request's `Context`; read it with `requestContext` |
+| `requestHeaderHost` | the `Host` header, as WAI documents the field. workerd builds `request.url` from that same header, so the URL's authority is no more trustworthy; set a fixed `approot` (see [yesod.md](yesod.md)) to stop a client choosing the host in generated links |
 
 `remoteHost` has to be a `SockAddr`, which Workers has no direct equivalent for:
 an IPv4 address becomes `SockAddrInet`, an IPv6 one `SockAddrInet6`, and a
