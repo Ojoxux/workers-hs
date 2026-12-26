@@ -37,6 +37,11 @@ callOther env = do
 | `service env name` | The service binding with that name. Throws `EnvMissing` if absent and `ServiceException` if it is not a service binding. A service binding is recognised by its `[object Fetcher]` tag (it answers any method name through RPC, so a method check cannot tell it apart from an AI binding or a Durable Object stub). |
 | `fetch service req` | Sends `req` to the bound Worker and returns its `F.Response`. A failure to get a response throws `FetchException`, as for `F.fetch`. |
 
+The `[object Fetcher]` tag is only set from compatibility date `2024-09-26`
+onwards (the `set_tostring_tag` flag). On an older date every binding reports
+`[object Object]` and `service` throws `ServiceException`; raise the date or
+add `compatibility_flags = ["set_tostring_tag"]` to `wrangler.toml`.
+
 The request is built like any outgoing `F.Request`: headers, body, method and
 redirect mode all apply. The URL's host is not used for routing (service
 bindings have no host), but its path and query are.
